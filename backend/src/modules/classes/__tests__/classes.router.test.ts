@@ -937,8 +937,9 @@ describe("GET /api/v1/classes/:id/students/:userId — progress", () => {
     await prisma.messageEvaluation.create({
       data: {
         messageId: msg.id, grammarScore: s.g, vocabularyScore: s.v, fluencyScore: s.f, pronunciationScore: s.p ?? null,
-        grammarErrors: rule ? [{ error: "I go", correction: "I went", rule }] : [],
-        vocabularyLevel: "A2", overallScore: 70, detectedCefrLevel: "A2", corrections: [], feedback: "ok",
+        grammarErrors: rule ? [{ error: "Wrong verb tense", correction: "I went", rule }] : [],
+        vocabularyLevel: "A2", overallScore: 70, detectedCefrLevel: "A2", feedback: "ok",
+        corrections: rule ? [{ original: "I go", corrected: "I went", explanation: "Past" }] : [],
       },
     });
   }

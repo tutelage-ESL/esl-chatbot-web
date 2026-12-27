@@ -55,28 +55,29 @@ afterAll(async () => {
 
 // ─────────────────────────────────────────────────────────────────────────
 describe("POST /api/v1/vocabulary — add", () => {
-  it("201 — adds a word, stored lowercase, source MANUAL", async () => {
+  it("403 — a student can't add words for themselves", async () => {
     const u = user(await createTestUser());
     const res = await request(app)
       .post("/api/v1/vocabulary")
       .set(auth(u.token))
       .send({ word: "Serendipity", definition: "luck in finding good things" });
-    expect(res.status).toBe(201);
-    expect(res.body.data.word).toBe("serendipity");
-    expect(res.body.data.source).toBe("MANUAL");
+    expect(res.status).toBe(403);
+    expect(await prisma.vocabulary.count({ where: { userId: u.id } })).toBe(0);
   });
 
-  it("409 — duplicate word (case-insensitive, stored lowercase)", async () => {
-    const u = user(await createTestUser());
-    await request(app)
-      .post("/api/v1/vocabulary")
-      .set(auth(u.token))
-      .send({ word: "hello", definition: "a greeting" });
-    const dup = await request(app)
-      .post("/api/v1/vocabulary")
-      .set(auth(u.token))
-      .send({ word: "Hello", definition: "the same word capitalised" });
-    expect(dup.status).toBe(409);
+  it("201 then 409 — an assigned word is stored lowercase, and a second copy is refused", async () => {
+    const admin = user(await createTestUser({ role: "ADMIN" }));
+    const student = user(await createTestUser());
+    const assign = (word: string) =>
+      request(app)
+        .post("/api/v1/vocabulary")
+        .set(auth(admin.token))
+        .send({ word, definition: "a greeting", assignedToUserId: student.id });
+
+    const added = await assign("Hello");
+    expect(added.status).toBe(201);
+    expect(added.body.data).toMatchObject({ word: "hello", source: "ASSIGNED" });
+    expect((await assign("HELLO")).status).toBe(409);
   });
 
   it("422 — missing definition", async () => {
