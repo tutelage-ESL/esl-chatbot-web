@@ -146,13 +146,8 @@ export async function sendVoiceMessage(
     const aiResult = await generateAIResponse(transcript, recentMessages, withMemory(learnerProfile, memory), plan, { spoken: true });
 
     // ── 5. TTS — synthesize AI reply ─────────────────────────────────────────
-    let ttsBuffer: Buffer;
-    try {
-      ttsBuffer = await generateTTS(aiResult.reply, plan, tutorVoiceOf(learnerProfile)); // generateTTS strips HTML internally
-    } catch (err) {
-      console.error("[TTS] Failed, continuing without audio:", err instanceof Error ? err.message : err);
-      ttsBuffer = Buffer.alloc(0);
-    }
+    // Empty when every voice provider failed: the learner still gets the text reply.
+    const ttsBuffer = await generateTTS(aiResult.reply, plan, tutorVoiceOf(learnerProfile));
 
     // ── 5b. Upload TTS audio to R2 ───────────────────────────────────────────
     let ttsUrl: string | null = null;

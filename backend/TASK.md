@@ -4,6 +4,18 @@ Tasks are ordered by recommended priority. Work top-to-bottom.
 
 ---
 
+## 23. Chat voice silent, provider errors shown to learners ✅ CODE FIXED (2026-12-27), ⚠️ accounts need a check
+Found testing GOLD on prod: Voice Lab fine, but the chat's AI voice was silent and one message showed an OpenAI
+API error. Voice Lab runs on Gemini Live, so it doesn't touch Azure or OpenAI. Now every AI reply and voice has
+backups (`ai/llm.ts`, `ai/tts.ts`) and learners never see a provider's error.
+
+- [ ] **Azure:** is the subscription still active? It was a free account from 2026-07-23, and Microsoft disables a
+      free trial after 30 days unless it is upgraded to pay-as-you-go. Not confirmed: check the portal.
+- [ ] **OpenAI:** is there credit left? It started with $5. It is the last backup for FREE and GOLD.
+- [ ] Render logs: search `[TTS]` and `[AI]` for the exact reasons.
+
+---
+
 ## 22. Stuck INACTIVE subscriptions ✅ DONE (2026-12-27)
 A verified account whose FREE row was `INACTIVE` for any historical reason stayed locked out of the
 AI tutor, because activation only ran at the moment of verification. Every sign-in now repairs it

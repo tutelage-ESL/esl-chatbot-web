@@ -15,7 +15,7 @@ alert so you find out before a user complains.
 | Unhandled promise rejections | `index.ts` process handler | E.g. fire-and-forget async without `.catch()` |
 | Uncaught exceptions | `index.ts` process handler | Hard crashes — Sentry flushes before `process.exit(1)` |
 | Cron job crashes | `jobs/index.ts` `safeRun` wrapper | Errors that escape the job's internal try/catch |
-| AI provider fallbacks | `ai.service.ts` | OpenAI → Gemini or OpenAI TTS → Azure; reported as **warning** level |
+| AI provider fallbacks | `ai/fallback.ts` | Every failed reply or voice provider: **warning** when another one takes over, **error** when none is left |
 
 ## What Does NOT Get Captured (intentional)
 
@@ -117,5 +117,5 @@ Leave blank in dev. The app boots and runs normally without it — error capturi
 | `src/config/sentry.ts` | Sentry init — imported first in `index.ts` |
 | `src/index.ts` | `unhandledRejection` + `uncaughtException` process handlers |
 | `src/middlewares/errorHandler.ts` | Captures genuine 500s with user + request context |
-| `src/modules/ai/ai.service.ts` | Captures AI provider fallbacks as warnings |
+| `src/modules/ai/fallback.ts` | Captures AI provider failures |
 | `src/jobs/index.ts` | `safeRun` wrapper around all 4 cron callbacks |
