@@ -1,5 +1,6 @@
 import { prisma } from "../../config/database.ts";
 import { AppError } from "../../utils/AppError.ts";
+import { AUTHOR_SELECT, publicAuthor, type RawAuthor } from "../../utils/stealth.ts";
 import { logger } from "../../config/index.ts";
 import { createNotification } from "../notifications/notifications.service.ts";
 import { assertNotArchived, findAnnouncement, getClassAccess, type ClassAccess } from "./announcements.access.ts";
@@ -14,7 +15,7 @@ const COMMENT_SELECT = {
   content: true,
   editedAt: true,
   createdAt: true,
-  author: { select: { id: true, displayName: true, avatarUrl: true } },
+  author: { select: AUTHOR_SELECT },
 } as const;
 
 type RawComment = {
@@ -24,17 +25,17 @@ type RawComment = {
   content: string;
   editedAt: Date | null;
   createdAt: Date;
-  author: { id: string; displayName: string; avatarUrl: string | null };
+  author: RawAuthor;
 };
 
-/** Adds each author's role in the class (one query per page). */
-async function shapeComments(classId: string, raws: RawComment[]): Promise<AnnouncementCommentItem[]> {
+/** Adds each author's role in the class (one query per page) and hides stealth authors. */
+async function shapeComments(classId: string, viewerId: string, raws: RawComment[]): Promise<AnnouncementCommentItem[]> {
   const authorIds = [...new Set(raws.map((c) => c.authorId))];
   const members = authorIds.length
     ? await prisma.classUser.findMany({ where: { classId, userId: { in: authorIds } }, select: { userId: true, role: true } })
     : [];
   const roles = new Map(members.map((m) => [m.userId, m.role as "TUTOR" | "STUDENT"]));
-  return raws.map(({ authorId, ...c }) => ({ ...c, author: { ...c.author, classRole: roles.get(authorId) ?? "ADMIN" } }));
+  return raws.map(({ authorId, ...c }) => ({ ...c, author: { ...publicAuthor(c.author, viewerId), classRole: roles.get(authorId) ?? "ADMIN" } }));
 }
 
 function assertCanWrite(access: ClassAccess, commentsEnabled: boolean) {
@@ -71,7 +72,7 @@ export async function listAnnouncementComments(
     }),
     prisma.announcementComment.count({ where: { announcementId } }),
   ]);
-  return { comments: await shapeComments(classId, raws), total };
+  return { comments: await shapeComments(classId, actorId, raws), total };
 }
 
 export async function createAnnouncementComment(
@@ -92,7 +93,7 @@ export async function createAnnouncementComment(
   notifyThread(classId, access.className, announcementId, announcement.authorId, raw).catch((err) =>
     logger.warn("[announcements] comment notifications failed", { announcementId, error: err?.message }),
   );
-  return (await shapeComments(classId, [raw]))[0]!;
+  return (await shapeComments(classId, actorId, [raw]))[0]!;
 }
 
 /** The announcement's author plus everyone who already commented, never the commenter. */
@@ -104,7 +105,7 @@ async function notifyThread(classId: string, className: string, announcementId: 
   });
   const recipients = new Set([authorId, ...earlier.map((c) => c.authorId)]);
   recipients.delete(comment.authorId);
-  const message = `${comment.author.displayName} commented on an announcement in ${className}`;
+  const message = `${publicAuthor(comment.author, null).displayName} commented on an announcement in ${className}`;
   await Promise.all(
     [...recipients].map((userId) => createNotification(userId, "ANNOUNCEMENT_COMMENT", message, { classId, announcementId })),
   );
@@ -129,7 +130,7 @@ export async function updateAnnouncementComment(
     data: { content, editedAt: new Date() },
     select: COMMENT_SELECT,
   });
-  return (await shapeComments(classId, [raw]))[0]!;
+  return (await shapeComments(classId, actorId, [raw]))[0]!;
 }
 
 export async function deleteAnnouncementComment(

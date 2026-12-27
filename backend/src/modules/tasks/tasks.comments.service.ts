@@ -1,5 +1,6 @@
 import { prisma } from "../../config/database.ts";
 import { AppError } from "../../utils/AppError.ts";
+import { AUTHOR_SELECT, publicAuthor, type RawAuthor } from "../../utils/stealth.ts";
 import { ATTACHMENT_SELECT, getTaskAccess } from "./tasks.service.ts";
 import { removeTaskFiles, storeTaskFiles, type UploadedFile } from "./tasks.files.ts";
 import type { ClassActorRole, TaskAttachmentItem, TaskCommentItem } from "./tasks.types.ts";
@@ -20,7 +21,7 @@ const COMMENT_SELECT = {
   content: true,
   editedAt: true,
   createdAt: true,
-  author: { select: { id: true, displayName: true, avatarUrl: true } },
+  author: { select: AUTHOR_SELECT },
   attachments: { select: ATTACHMENT_SELECT, orderBy: { createdAt: "asc" } },
 } as const;
 
@@ -31,14 +32,14 @@ type RawComment = {
   content: string | null;
   editedAt: Date | null;
   createdAt: Date;
-  author: { id: string; displayName: string; avatarUrl: string | null };
+  author: RawAuthor;
   attachments: TaskAttachmentItem[];
 };
 
 type TaskAccess = Awaited<ReturnType<typeof getTaskAccess>>;
 
-/** Attaches each author's role in the class (one query for the whole page). */
-async function shapeComments(classId: string, raws: RawComment[]): Promise<TaskCommentItem[]> {
+/** Attaches each author's role in the class (one query for the whole page) and hides stealth authors. */
+async function shapeComments(classId: string, viewerId: string, raws: RawComment[]): Promise<TaskCommentItem[]> {
   const authorIds = [...new Set(raws.map((c) => c.authorId))];
   const members = authorIds.length
     ? await prisma.classUser.findMany({
@@ -52,7 +53,7 @@ async function shapeComments(classId: string, raws: RawComment[]): Promise<TaskC
     taskId: c.taskId,
     content: c.content,
     editedAt: c.editedAt,
-    author: { ...c.author, classRole: roles.get(c.authorId) ?? "ADMIN" },
+    author: { ...publicAuthor(c.author, viewerId), classRole: roles.get(c.authorId) ?? "ADMIN" },
     attachments: c.attachments,
     createdAt: c.createdAt,
   }));
@@ -88,7 +89,7 @@ export async function listComments(
     }),
     prisma.taskComment.count({ where: { taskId } }),
   ]);
-  return { comments: await shapeComments(access.classId, raws), total };
+  return { comments: await shapeComments(access.classId, actorId, raws), total };
 }
 
 export async function createComment(
@@ -116,7 +117,7 @@ export async function createComment(
       },
       select: COMMENT_SELECT,
     });
-    return (await shapeComments(access.classId, [raw]))[0]!;
+    return (await shapeComments(access.classId, actorId, [raw]))[0]!;
   } catch (err) {
     await removeTaskFiles(stored.map((s) => s.fileUrl));
     throw err;
@@ -174,7 +175,7 @@ export async function updateComment(
     throw err;
   }
   await removeTaskFiles(removed.map((a) => a.fileUrl));
-  return (await shapeComments(access.classId, [raw]))[0]!;
+  return (await shapeComments(access.classId, actorId, [raw]))[0]!;
 }
 
 export async function deleteComment(
