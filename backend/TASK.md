@@ -4,6 +4,18 @@ Tasks are ordered by recommended priority. Work top-to-bottom.
 
 ---
 
+## 25. Rate limits counted proxies, not visitors ✅ CODE FIXED (2026-12-27), ⚠️ check after deploy
+Measured on prod: one visitor on one connection got `remaining` 497, 498, 496, 497, so `req.ip` was a proxy's
+address. Strangers shared limits, and someone guessing passwords got more tries than intended. Now `realIp.ts` reads
+the visitor's address from Cloudflare, signed-in people are counted by account, and sign-in failures by account.
+The limits per address went up on purpose: with real addresses, the old ones (10 sign-ins, 5 sign-ups) would have
+blocked a class on one Wi-Fi.
+
+- [ ] After deploy: several requests to `/health` from one place must count down one by one.
+- Agreement rows saved before this hold a proxy's address in `ipAddress`, not the user's.
+
+---
+
 ## 24. Owner feedback, part two ✅ BACKEND DONE (2026-12-27)
 - **Words → flashcards:** added right after each message, now also from voice messages and Voice Lab. Before, they
   waited for the chat to end and spoken ones were never saved.

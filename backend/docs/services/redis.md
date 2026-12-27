@@ -115,7 +115,7 @@ After restarting the server, check logs for:
 
 The in-memory rate limiters in `src/middlewares/rateLimits.ts` are sufficient for a single
 server process. When horizontal scaling is needed, switch to `rate-limit-redis` with the same
-Upstash connection — it is a one-line store change per limiter.
+Upstash connection — it is one `store` line in the shared `limiter()` helper (give each limiter its own prefix).
 
 ---
 

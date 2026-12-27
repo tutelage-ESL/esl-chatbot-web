@@ -6,6 +6,7 @@ dotenv.config();
 const envSchema = z.object({
   PORT: z.coerce.number().default(8000),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  RENDER: z.string().optional(), // Render sets it to "true" by itself; see middlewares/realIp.ts
 
   DATABASE_URL: z.string(),
 
