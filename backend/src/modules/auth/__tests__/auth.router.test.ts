@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "bun:test";
+import { describe, it, expect, beforeAll, afterAll, spyOn } from "bun:test";
 import bcryptjs from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { createHash } from "crypto";
@@ -16,6 +16,8 @@ import {
   type TestUser,
 } from "../../../test/helpers.ts";
 import { prisma } from "../../../config/database.ts";
+import { env } from "../../../config/env.ts";
+import { CURRENT_AGREEMENT } from "../agreement.content.ts";
 
 /** Mirrors auth.service.ts hashToken — SHA-256 hex of the plaintext OTP. */
 const hashOtp = (otp: string) => createHash("sha256").update(otp).digest("hex");
@@ -67,6 +69,72 @@ afterAll(async () => {
     await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
   }
   await prisma.$disconnect();
+});
+
+// ─── Verified but INACTIVE accounts recover at sign-in (auth.activation.ts) ──────
+
+describe("stuck FREE tier", () => {
+  async function makeAccount(opts: { plan?: "FREE" | "GOLD"; status?: "INACTIVE" | "CANCELLED"; emailVerified?: boolean; googleId?: string; isActive?: boolean } = {}) {
+    const name = `stuck_${uniqueId()}`;
+    const user = await prisma.user.create({
+      data: {
+        username: name,
+        email: `${name}@tutelage.test`,
+        displayName: "Stuck",
+        password: await bcryptjs.hash("password123", 4),
+        googleId: opts.googleId,
+        isActive: opts.isActive ?? true,
+        emailVerified: opts.emailVerified ?? true,
+        subscription: { create: { plan: opts.plan ?? "FREE", status: opts.status ?? "INACTIVE" } },
+        agreements: { create: { version: CURRENT_AGREEMENT.version } },
+      },
+    });
+    createdUserIds.push(user.id);
+    return user;
+  }
+  const signIn = (username: string) => request(app).post("/api/v1/auth/login").send({ username, password: "password123" });
+  const statusOf = async (userId: string) => (await prisma.subscription.findUnique({ where: { userId } }))?.status;
+
+  it("password login switches a verified FREE account back on", async () => {
+    const u = await makeAccount();
+    const res = await signIn(u.username);
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.subscription).toEqual({ plan: "FREE", status: "ACTIVE" });
+    expect(await statusOf(u.id)).toBe("ACTIVE");
+  });
+
+  it("Google login does the same for an already linked account", async () => {
+    const googleId = `g_${uniqueId()}`;
+    const u = await makeAccount({ googleId });
+    const oldId = env.GOOGLE_CLIENT_ID;
+    env.GOOGLE_CLIENT_ID = "test-google-client";
+    const google = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ aud: "test-google-client", email_verified: "true", sub: googleId, email: u.email, name: "Stuck" }),
+    );
+    try {
+      const res = await request(app).post("/api/v1/auth/google").send({ idToken: "x".repeat(40) });
+      expect(res.status).toBe(200);
+      expect(res.body.data.user.subscription).toEqual({ plan: "FREE", status: "ACTIVE" });
+    } finally {
+      google.mockRestore();
+      env.GOOGLE_CLIENT_ID = oldId;
+    }
+    expect(await statusOf(u.id)).toBe("ACTIVE");
+  });
+
+  it("never activates an unverified, banned, cancelled or paid-plan account", async () => {
+    const unverified = await makeAccount({ emailVerified: false });
+    const banned = await makeAccount({ isActive: false });
+    const cancelled = await makeAccount({ status: "CANCELLED" });
+    const gold = await makeAccount({ plan: "GOLD" });
+    expect((await signIn(unverified.username)).status).toBe(403);
+    expect((await signIn(banned.username)).status).toBe(403);
+    expect((await signIn(cancelled.username)).status).toBe(200);
+    expect((await signIn(gold.username)).status).toBe(200);
+    expect(await Promise.all([unverified, banned, cancelled, gold].map((u) => statusOf(u.id)))).toEqual([
+      "INACTIVE", "INACTIVE", "CANCELLED", "INACTIVE",
+    ]);
+  });
 });
 
 // ─── POST /auth/login ─────────────────────────────────────────────────────────
