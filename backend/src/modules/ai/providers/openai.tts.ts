@@ -9,7 +9,7 @@ import { env } from "../../../config/env.ts";
 const MODEL = "tts-1-hd";
 const SPEED = 0.95;
 
-export async function openaiTTS(text: string, voice: "nova" | "onyx" = "nova"): Promise<Buffer> {
+export async function openaiTTS(text: string, voice: "nova" | "onyx" = "nova", speed = 1): Promise<Buffer> {
   if (!env.OPENAI_API_KEY) {
     throw new Error("OPENAI_API_KEY not configured");
   }
@@ -21,7 +21,7 @@ export async function openaiTTS(text: string, voice: "nova" | "onyx" = "nova"): 
     voice,
     input: text,
     response_format: "mp3",
-    speed: SPEED,
+    speed: SPEED * speed,
   });
 
   return Buffer.from(await response.arrayBuffer());

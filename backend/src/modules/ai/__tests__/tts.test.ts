@@ -3,11 +3,12 @@ import { env } from "../../../config/env.ts";
 
 // A Gold learner's chat reply was silent on prod: Azure failed and nothing took over.
 
-const ok = (name: string) => async (_text: string, _voice?: string) => Buffer.from(name);
+const { toSsml } = await import("../providers/azure.tts.ts"); // the real one, before it is mocked
+const ok = (name: string) => async (_text: string, _voice?: string, _speed?: number) => Buffer.from(name);
 const azure = mock(ok("azure"));
 const openai = mock(ok("openai"));
 const edge = mock(ok("edge"));
-mock.module("../providers/azure.tts.ts", () => ({ azureTTS: azure }));
+mock.module("../providers/azure.tts.ts", () => ({ azureTTS: azure, toSsml }));
 mock.module("../providers/openai.tts.ts", () => ({ openaiTTS: openai }));
 mock.module("../providers/edge.tts.ts", () => ({ edgeTTS: edge }));
 const { generateTTS } = await import("../tts.ts");
@@ -41,7 +42,7 @@ const speak = async (...args: Parameters<typeof generateTTS>) => (await generate
 describe("generateTTS", () => {
   it("uses each plan's own voice first, without its HTML tags", async () => {
     expect(await speak("<p>Hi <strong>there</strong></p>", "GOLD", US)).toBe("azure");
-    expect(azure.mock.calls[0]).toEqual(["Hi there", "en-US-JennyNeural"]);
+    expect(azure.mock.calls[0]).toEqual(["Hi there", "en-US-JennyNeural", 1]);
     expect(await speak("Hi", "PREMIUM", US)).toBe("openai");
     expect(await speak("Hi", "PREMIUM", GB)).toBe("azure"); // OpenAI has no British voices
   });
@@ -74,5 +75,25 @@ describe("generateTTS", () => {
     expect(await speak("Hello", "PREMIUM", US)).toBe("edge");
     edge.mockImplementation(down);
     expect((await generateTTS("Hello", "PREMIUM", US)).length).toBe(0);
+  });
+
+  it("speaks slower through every provider for a beginner or on request", async () => {
+    await generateTTS("Hello", "PREMIUM", US, { slow: true });
+    await generateTTS("Hello", "GOLD", US, { slow: true });
+    expect(openai.mock.lastCall?.[2]).toBe(0.8);
+    expect(azure.mock.lastCall?.[2]).toBe(0.8);
+    azure.mockImplementation(down);
+    await generateTTS("Hello", "GOLD", US, { slow: true });
+    expect(requests.at(-1)?.url).toContain("speed=0.8");
+    await generateTTS("Hello", "GOLD", US);
+    expect(requests.at(-1)?.url).not.toContain("speed");
+    deepgramStatus = 402;
+    await generateTTS("Hello", "GOLD", US, { slow: true });
+    expect(edge.mock.lastCall?.[2]).toBe(0.8);
+  });
+
+  it("asks Azure for a slower voice without breaking on symbols", () => {
+    const ssml = toSsml("Fish & chips < 5", "en-GB-RyanNeural", 0.8);
+    expect(ssml).toContain('xml:lang="en-GB"><voice name="en-GB-RyanNeural"><prosody rate="0.8">Fish &amp; chips &lt; 5</prosody>');
   });
 });

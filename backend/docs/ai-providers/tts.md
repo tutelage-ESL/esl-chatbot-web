@@ -175,6 +175,9 @@ OpenAI TTS-1-HD has 13 voices. Best for an ESL tutor:
 
 Speed is set to `0.95` (slightly slower than default 1.0) — measurably better ESL comprehension without sounding unnatural.
 
+For beginners (A1/A2) and students who asked for slower speech, every provider reads at 0.8× that pace
+(`SLOW_SPEED` in `tts.ts`). Azure needs SSML for it; Deepgram accepts 0.7 to 1.5.
+
 ---
 
 ## API Setup Guide

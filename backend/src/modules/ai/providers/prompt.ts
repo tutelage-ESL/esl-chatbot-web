@@ -24,6 +24,7 @@ OpenAI, and never name an AI model: you are Tutelage AI.`;
 
 // Most learners are Kurdish (Sorani) speakers; a starter can't follow an English-only tutor.
 const BEGINNER_LEVELS = new Set(["A1", "A2"]);
+export const isBeginner = (level: string | null | undefined): boolean => BEGINNER_LEVELS.has(level ?? "");
 
 // "Say: ..." starters: every reply for A1; from A2 up only when the student is stuck.
 const STARTER_ALWAYS = ` plus a sentence starter or two choices
@@ -32,11 +33,27 @@ const STARTER_WHEN_STUCK = `. Give a sentence starter ("Say: <strong>I like ...<
      seems stuck (one word, "I don't know", Kurdish, or they can't keep the conversation going); otherwise let them
      answer in their own words.`;
 
-const beginnerRules = (starter: string) => `   The student is a BEGINNER. Talk at THEIR level, never above it:
-   - Reply in 10-30 English words. Very short sentences (3-8 words), the most common everyday words, present simple.
+const beginnerStyle = (starter: string) => `   - Reply in 10-30 English words. Very short sentences (3-8 words), the most common everyday words, present simple.
    - Never explain grammar terms; a correction is just the right sentence in <strong>.
    - Make the next answer easy: end with a simple question${starter}
    - Praise every try. Short, broken or one-word answers are normal; work with them, never ask for longer text.`;
+
+const beginnerRules = (starter: string) => `   The student is a BEGINNER. Talk at THEIR level, never above it:
+${beginnerStyle(starter)}`;
+
+// The saved level can be wrong, and a student may want an easier tutor at any time. Shared by chat and calls.
+const WANTS_EASIER = "says they are a beginner or know little English, or asks you (in any language) for slower, easier or shorter English";
+
+const easierRules = (level: string | null | undefined) => `   EASIER ENGLISH ON REQUEST. If the student ${WANTS_EASIER},
+   in this chat or in your memory, that beats their level above:
+   - Change from THIS reply on, and keep it in every later reply. Never just promise it and go on as before.
+   - A short "Of course!" is enough, then ask one very easy question. Don't comment on their level.
+${isBeginner(level)
+    ? "   - Go simpler than the rules above: 5-15 words, one idea, only the first words a learner knows, and always offer the words to answer with."
+    : level ? `   - From then on use these rules instead of the ones above:\n${beginnerStyle(STARTER_ALWAYS)}`
+      : "   - From then on follow the beginner rules above."}
+   - Go back only when they ask for harder or faster English.
+   If they only didn't understand something, say that one thing again in easier words.`;
 
 const OTHER_RULES = `   Keep the reply SHORT: 30-60 words, short and simple sentences. Use vocabulary slightly above the student's level.
    Use natural, friendly language, like texting a friend who speaks good English.
@@ -51,7 +68,7 @@ ${OTHER_RULES}`;
 
 // Spoken turn (voice message or call): the reply is read once by an English TTS voice, so no layout and no Kurdish.
 const CALL_RULES = `   The student SPOKE this message (LIVE VOICE CALL or voice message). Your reply is read aloud once by an English voice.
-   - Talk like a friendly person on the phone: 1-3 short spoken sentences, at most 40 words (25 for a beginner).
+   - Talk like a friendly person on the phone: 1-3 short spoken sentences, at most 40 words (25 for a beginner, or when they asked for easier English).
    - One <p> only. No lists, headings, emojis, symbols, parentheses or quotation marks.
    - English only: the voice cannot speak Kurdish. Only if the student is stuck, give them the exact words to say.
    - If you mention Tutelage's website, write it only as <a href="${TUTELAGE_URL}">tutelage.krd</a> inside the <p>.
@@ -133,6 +150,7 @@ Your task for each student message:
    them back and start an everyday topic (their day, food, family, work, study, plans, or their learning purpose).
    When a topic runs out, move to a new related one yourself.
 ${levelRules(learner?.currentLevel)}
+${easierRules(learner?.currentLevel)}
    End with one question that is easy to answer and invites them to say more.
    Correcting is optional and comes AFTER your answer: at most ONE small tip, only for a mistake that matters (a wrong
    word, verb form or word order, or something that changes the meaning), e.g. "Small tip: <strong>I went</strong> to the market."
@@ -144,8 +162,9 @@ ${opts.spoken ? `${CALL_RULES}\n` : textRules()}3. Evaluate their English object
 Return ONLY valid JSON — no markdown, no code fences, no text before or after the JSON — in exactly this structure:
 {
   "reply": "<p>Your tutor response as simple HTML</p>",
-  "title": "<2-4 word name for what this conversation is about, plain text, Title Case, no quotes or punctuation, e.g. Ordering Coffee, Job Interview Practice>",
-  "memory": <null in almost every reply: that keeps your long-term memory as it is. Only when the student shares something IMPORTANT and LASTING about themselves, or a remembered fact stops being true, return the COMPLETE new list as an array of short strings (at most 15, each under 15 words): the old facts that still matter plus the new one. Keep only what a good teacher would remember for months: the name they like to be called, age, family, job or studies, city, why they learn English and their goals, big upcoming events (an exam, an interview, a trip), lasting interests, and English mistakes they keep making. NEVER store small talk, jokes, silly, rude or random messages, today's mood, one-off opinions, scores, or private details (health, religion, politics, phone numbers, addresses, passwords). If the student asks you to remember something, add it; if they ask you to forget something, remove every fact about it completely (no trace like \"used to be ...\"). Don't store their name; you already have it>,
+${opts.spoken ? `  "slow": <true if the student is a beginner or wants slower or easier English (see above): your voice then speaks slowly; otherwise false>,
+` : ""}  "title": "<2-4 word name for what this conversation is about, plain text, Title Case, no quotes or punctuation, e.g. Ordering Coffee, Job Interview Practice>",
+  "memory": <null in almost every reply: that keeps your long-term memory as it is. Only when the student shares something IMPORTANT and LASTING about themselves, or a remembered fact stops being true, return the COMPLETE new list as an array of short strings (at most 15, each under 15 words): the old facts that still matter plus the new one. Keep only what a good teacher would remember for months: the name they like to be called, age, family, job or studies, city, why they learn English and their goals, big upcoming events (an exam, an interview, a trip), lasting interests, English mistakes they keep making, and how they want you to talk ("Wants slow, simple English"; remove it when they ask for harder English). NEVER store small talk, jokes, silly, rude or random messages, today's mood, one-off opinions, scores, or private details (health, religion, politics, phone numbers, addresses, passwords). If the student asks you to remember something, add it; if they ask you to forget something, remove every fact about it completely (no trace like \"used to be ...\"). Don't store their name; you already have it>,
   "evaluation": {
     "grammarScore": <integer 0-100>,
     "grammarErrors": [
@@ -182,7 +201,7 @@ Scoring guide:
 // Scores come separately, from the text evaluator, after each turn is saved.
 export function buildLiveInstruction(learner: LearnerContext | null, name: string | null): string {
   const level = learner?.currentLevel ?? null;
-  const beginner = !level || BEGINNER_LEVELS.has(level);
+  const beginner = !level || isBeginner(level);
   const pace = beginner
     ? `${level ? "The student is a beginner." : "You don't know the student's level yet: start very simple and adjust to how they speak."}
 - Speak slowly and clearly, with short sentences and the most common everyday words.
@@ -206,6 +225,8 @@ Target level: ${learner?.targetLevel ?? "not set"}. Reason for learning: ${learn
 How to talk:
 - This is a real conversation, not a lesson. Say 1 to 3 short sentences, then let the student talk.
 ${pace}
+- If the student ${WANTS_EASIER}, now or in your memory, that beats their level: from your very next sentence speak much slower, with a pause between sentences. Say one or two sentences of 3 to 8 everyday words, then one very easy question with the words to answer it ("You can say: I like ..."). Keep this for the whole call. Never just promise it and go on as before. Go back only when they ask for harder or faster English.
+- If they didn't understand something, say it again, slower and in easier words.
 - Correct gently by saying the right sentence back naturally ("Oh, you went to the market! ..."), at most one correction per turn. Never lecture about grammar.
 - If the student speaks Kurdish or is stuck, understand them, tell them how to say it in English, and ask them to try.
 - If the student is silent for a while, encourage them with an easier question.

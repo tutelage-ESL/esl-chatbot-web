@@ -9,11 +9,13 @@ import {
 } from "../sessions/sessions.service.ts";
 import { generateAIResponse, generateTTS, transcribeAudio } from "../ai/ai.service.ts";
 import { loadLearnerMemory, saveLearnerMemory, withMemory } from "../ai/memory.service.ts";
+import { isBeginner } from "../ai/providers/prompt.ts";
 import { tutorVoiceOf } from "../ai/voices.ts";
 import { uploadToR2, deleteFromR2, audioExtFromMime } from "../../lib/r2-upload.ts";
 import { countAiReplyWords, cleanAiTitle } from "../../utils/aiReplyFormat.ts";
 import type { VoiceMessageResult } from "./messages.types.ts";
 import { recordPracticeInBackground } from "../metrics/practice.service.ts";
+import { addChatWords } from "../vocabulary/vocabulary.chat.ts";
 import type { Plan } from "@prisma/client";
 
 // ── Send voice message (audio upload → STT → LLM → TTS → store) ──────────────
@@ -147,7 +149,9 @@ export async function sendVoiceMessage(
 
     // ── 5. TTS — synthesize AI reply ─────────────────────────────────────────
     // Empty when every voice provider failed: the learner still gets the text reply.
-    const ttsBuffer = await generateTTS(aiResult.reply, plan, tutorVoiceOf(learnerProfile));
+    // Slowly for a beginner, and for anyone who asked the tutor to slow down.
+    const slow = isBeginner(learnerProfile?.currentLevel) || aiResult.slow === true;
+    const ttsBuffer = await generateTTS(aiResult.reply, plan, tutorVoiceOf(learnerProfile), { slow });
 
     // ── 5b. Upload TTS audio to R2 ───────────────────────────────────────────
     let ttsUrl: string | null = null;
@@ -206,6 +210,7 @@ export async function sendVoiceMessage(
           detectedCefrLevel: aiResult.evaluation.detectedCefrLevel,
           corrections: aiResult.evaluation.corrections as unknown as object[],
           feedback: aiResult.evaluation.feedback,
+          newWords: (aiResult.evaluation.newWords ?? []) as unknown as object[],
           pronunciationScore: pronScore,
           pronunciationIssues: pronIssues !== null ? (pronIssues as unknown as object[]) : undefined,
         },
@@ -263,6 +268,10 @@ export async function sendVoiceMessage(
       };
     });
 
+    await Promise.all([
+      saveLearnerMemory(userId, aiResult.memory),
+      addChatWords(userId, sessionId, userMsgId, aiResult.evaluation.newWords),
+    ]);
     // Study time, streak, today's progress and skills (incl. speaking) follow every message.
     recordPracticeInBackground(userId, sessionId, wordCount);
     const audioBase64 = ttsBuffer.length > 0 ? ttsBuffer.toString("base64") : null;
