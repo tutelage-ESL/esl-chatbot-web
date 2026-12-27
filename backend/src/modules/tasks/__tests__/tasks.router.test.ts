@@ -432,6 +432,20 @@ describe("Task comments", () => {
     expect(await prisma.taskComment.count({ where: { taskId: task.id } })).toBe(0);
   });
 
+  it("an internal (stealth) author is hidden from everyone but themselves", async () => {
+    const { tutor, student, cls } = await scenario();
+    const task = await makeTask(cls.id, tutor.id);
+    const hidden = track(await createTestUser({ role: "ADMIN", isInternal: true }));
+    expect((await post(task.id, hidden.token, "Good work")).status).toBe(201);
+    const read = (token: string) => request(app).get(`/api/v1/tasks/${task.id}/comments`).set(auth(token));
+
+    const seen = await read(student.token);
+    expect(seen.body.data[0]).toMatchObject({ content: "Good work", author: { displayName: "Tutelage Team", avatarUrl: null } });
+    expect(JSON.stringify(seen.body)).not.toContain(hidden.id);
+    expect(JSON.stringify(seen.body)).not.toContain("isInternal");
+    expect((await read(hidden.token)).body.data[0].author.id).toBe(hidden.id);
+  });
+
   it("comments off: students are blocked (403), the tutor can still post, everyone still reads", async () => {
     const { tutor, student, cls } = await scenario();
     const task = await makeTask(cls.id, tutor.id);

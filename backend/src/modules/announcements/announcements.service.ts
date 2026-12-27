@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "../../config/database.ts";
 import { signedDownloadUrl } from "../../config/storage.ts";
 import { AppError } from "../../utils/AppError.ts";
+import { AUTHOR_SELECT, publicAuthor, type RawAuthor } from "../../utils/stealth.ts";
 import { createNotification } from "../notifications/notifications.service.ts";
 import { removeTaskFiles, storeTaskFiles, type UploadedFile } from "../tasks/tasks.files.ts";
 import {
@@ -34,15 +35,16 @@ const ANNOUNCEMENT_SELECT = {
   commentsEnabled: true,
   editedAt: true,
   createdAt: true,
-  author: { select: { id: true, displayName: true, avatarUrl: true } },
+  author: { select: AUTHOR_SELECT },
   attachments: { select: ANNOUNCEMENT_ATTACHMENT_SELECT, orderBy: { createdAt: "asc" } },
   _count: { select: { comments: true } },
 } as const;
 
-type RawAnnouncement = Omit<AnnouncementItem, "commentCount"> & { _count: { comments: number } };
+type RawAnnouncement = Omit<AnnouncementItem, "commentCount" | "author"> & { author: RawAuthor; _count: { comments: number } };
 
-function shape({ _count, ...rest }: RawAnnouncement): AnnouncementItem {
-  return { ...rest, commentCount: _count.comments };
+function shape({ _count, author: rawAuthor, ...rest }: RawAnnouncement, viewerId: string): AnnouncementItem {
+  const author = publicAuthor(rawAuthor, viewerId);
+  return { ...rest, authorId: author.id, author, commentCount: _count.comments };
 }
 
 export async function listAnnouncements(
@@ -63,7 +65,7 @@ export async function listAnnouncements(
     }),
     prisma.announcement.count({ where: { classId } }),
   ]);
-  return { announcements: raws.map(shape), total };
+  return { announcements: raws.map((raw) => shape(raw, actorId)), total };
 }
 
 export async function createAnnouncement(
@@ -109,7 +111,7 @@ export async function createAnnouncement(
     ),
   ).catch(() => {});
 
-  return shape(raw);
+  return shape(raw, actorId);
 }
 
 /** Text: author or admin. Comments on/off: tutors of the class and admins. */
@@ -136,7 +138,7 @@ export async function updateAnnouncement(
     },
     select: ANNOUNCEMENT_SELECT,
   });
-  return shape(raw);
+  return shape(raw, actorId);
 }
 
 /** Removes the announcement with its comments and files. Author or admin. */

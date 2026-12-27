@@ -7,10 +7,8 @@ import { callOpenAILLM } from "./providers/openai.llm.ts";
 import { edgeTTS } from "./providers/edge.tts.ts";
 import { azureTTS } from "./providers/azure.tts.ts";
 import { openaiTTS } from "./providers/openai.tts.ts";
-import { deepgramSTT } from "./providers/deepgram.stt.ts";
-import { azureSTT } from "./providers/azure.stt.ts";
 import { sanitizeAiReply, htmlToPlainText } from "../../utils/aiReplyFormat.ts";
-import type { AIResponse, ConversationMessage, LearnerContext, MessageEvaluationResult, ReplyOptions, STTResult } from "./ai.types.ts";
+import type { AIResponse, ConversationMessage, LearnerContext, MessageEvaluationResult, ReplyOptions } from "./ai.types.ts";
 import type { Plan } from "@prisma/client";
 import { DEFAULT_TUTOR_VOICE, microsoftVoice, OPENAI_VOICE, type TutorVoiceChoice } from "./voices.ts";
 
@@ -264,37 +262,5 @@ export async function generateTTS(text: string, plan: Plan, voice: TutorVoiceCho
   }
 }
 
-// STT routing:
-//   Development       → Deepgram Nova-3 (DEEPGRAM_API_KEY, $200 free credit)
-//   FREE prod         → Deepgram Nova-3
-//   GOLD prod         → Azure Speech + Pronunciation (basic: accuracy/fluency/completeness)
-//   PREMIUM prod      → Azure Speech + Pronunciation (full: + prosody score)
-//   audio/mp4 (Safari)→ falls back to Deepgram regardless of plan (Azure SDK lacks AAC support)
-//   No STT key        → throws 503 (voice messages require STT)
-export async function transcribeAudio(
-  audioBuffer: Buffer,
-  mimeType: string,
-  plan: Plan,
-  language: "en-US" | "en-GB" = "en-US",
-): Promise<STTResult> {
-  const baseMime = (mimeType.split(";")[0] ?? mimeType).trim();
-  const mp4 = baseMime === "audio/mp4"; // Safari — Azure SDK v1.50 has no AAC format tag
-
-  // GOLD + PREMIUM → Azure with pronunciation (unless MP4, which Azure can't decode)
-  if (!isDev && (plan === "GOLD" || plan === "PREMIUM") && env.AZURE_SPEECH_KEY && !mp4) {
-    return azureSTT(audioBuffer, mimeType, plan as "GOLD" | "PREMIUM", language);
-  }
-
-  // Dev + FREE (+ GOLD/PREMIUM MP4 fallback) → Deepgram
-  if (env.DEEPGRAM_API_KEY) {
-    return deepgramSTT(audioBuffer, mimeType);
-  }
-
-  // Last resort: Azure even for Dev/FREE if Deepgram not set
-  if (env.AZURE_SPEECH_KEY && !mp4) {
-    return azureSTT(audioBuffer, mimeType, "GOLD", language);
-  }
-
-  throw new AppError("Speech-to-text service not configured. Add DEEPGRAM_API_KEY to Infisical.", 503);
-}
- 
+// Speech-to-text for recorded voice messages lives in stt.ts.
+export { transcribeAudio } from "./stt.ts";

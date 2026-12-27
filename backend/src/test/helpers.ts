@@ -120,6 +120,8 @@ export interface CreateTestUserOptions {
   isActive?: boolean;
   /** Stealth internal account — hidden from listings/dashboards/class lists. */
   isInternal?: boolean;
+  /** Default false, like the database. */
+  emailVerified?: boolean;
   /** Overrides for the UserMetrics row (streak, skills, lastStudyDate, …). */
   metrics?: Omit<Prisma.UserMetricsUncheckedCreateInput, "userId">;
 }
@@ -155,6 +157,7 @@ export async function createTestUser(opts: CreateTestUserOptions = {}): Promise<
       role,
       isActive: opts.isActive ?? true,
       isInternal: opts.isInternal ?? false,
+      emailVerified: opts.emailVerified ?? false,
     },
     select: { id: true },
   });

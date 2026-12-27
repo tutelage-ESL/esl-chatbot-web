@@ -64,5 +64,5 @@ export interface VoiceMessageResult {
     pronunciationIssues: unknown;
   };
   audioBase64: string | null; // TTS audio as base64 MP3 — null if TTS not configured or failed
-  pronunciation: PronunciationResult | null; // from Azure only (GOLD/PREMIUM); null for Dev/FREE
+  pronunciation: PronunciationResult | null; // null for recorded messages (see ai/stt.ts)
 }

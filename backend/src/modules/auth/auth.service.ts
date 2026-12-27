@@ -29,6 +29,7 @@ import type {
 import { resend } from "../../config/resend.ts";
 import { getCache, setCache, deleteCache, cacheKeys, cacheTTL } from "../../config/cache.ts";
 import { CURRENT_AGREEMENT } from "./agreement.content.ts";
+import { activateFreeTierIfStuck } from "./auth.activation.ts";
 
 // A rotated-out refresh token stays valid this long, so two tabs refreshing at the
 // same moment with the old token both succeed instead of one being signed out.
@@ -269,6 +270,7 @@ export async function login(input: LoginInput): Promise<LoginResponse> {
     );
   }
 
+  await activateFreeTierIfStuck(user);
   return { user: toAuthUser(user), ...(await persistTokenPair(user)) };
 }
 
@@ -286,6 +288,7 @@ export async function acceptAgreement(
       ? await verifyGoogleCredentials(input.idToken)
       : await verifyLoginCredentials(input.username, input.password);
   await recordAgreementAcceptance(user.id, ipAddress);
+  await activateFreeTierIfStuck(user);
   return { user: toAuthUser(user), ...(await persistTokenPair(user)) };
 }
 
@@ -519,6 +522,7 @@ export async function googleAuth(
     );
   }
 
+  await activateFreeTierIfStuck(user);
   const tokens = await issueTokenPair(user.id);
 
   return {

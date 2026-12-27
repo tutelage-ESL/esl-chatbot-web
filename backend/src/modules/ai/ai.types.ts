@@ -95,5 +95,5 @@ export interface STTResult {
   transcript: string;
   confidence: number;
   words: STTWord[];
-  pronunciation?: PronunciationResult; // populated for GOLD/PREMIUM via Azure, absent for Dev/FREE
+  pronunciation?: PronunciationResult; // Azure only (GOLD/PREMIUM live calls)
 }

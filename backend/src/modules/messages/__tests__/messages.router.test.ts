@@ -256,10 +256,10 @@ describe("POST /api/v1/sessions/:sessionId/messages — send", () => {
     expect(res.body.retryAfter).toBe(Number(res.headers["retry-after"]));
   });
 
-  it("context window — FREE plan truncates AI history to 10 messages", async () => {
-    const user = track(await createTestUser({ plan: "FREE", status: "ACTIVE" }));
+  it.each(["FREE", "PREMIUM"] as const)("context — %s sends the AI the whole chat", async (plan) => {
+    const user = track(await createTestUser({ plan, status: "ACTIVE" }));
     const session = await makeSession(user.id);
-    // 25 total in the session (5 user keeps us under the 20/day cap), > both windows.
+    // 5 user messages keep FREE under its 20/day cap.
     await fillMessages(session.id, user.id, { user: 5, assistant: 20 });
 
     const res = await request(app)
@@ -268,21 +268,7 @@ describe("POST /api/v1/sessions/:sessionId/messages — send", () => {
       .send({ content: "what context did the model get" });
 
     expect(res.status).toBe(201);
-    expect((globalThis as Record<string, unknown>).__aiContextLength).toBe(10);
-  });
-
-  it("context window — PREMIUM plan sends up to 20 messages of AI history", async () => {
-    const user = track(await createTestUser({ plan: "PREMIUM", status: "ACTIVE" }));
-    const session = await makeSession(user.id);
-    await fillMessages(session.id, user.id, { user: 5, assistant: 20 });
-
-    const res = await request(app)
-      .post(`/api/v1/sessions/${session.id}/messages`)
-      .set("Authorization", `Bearer ${user.token}`)
-      .send({ content: "premium gets a wider window" });
-
-    expect(res.status).toBe(201);
-    expect((globalThis as Record<string, unknown>).__aiContextLength).toBe(20);
+    expect((globalThis as Record<string, unknown>).__aiContextLength).toBe(25);
   });
 });
 

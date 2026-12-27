@@ -56,9 +56,8 @@ process.env.FIB_CLIENT_SECRET = "test-client-secret";
 // being constructed at import time. Shapes mirror ai.types.ts (AIResponse / STTResult).
 
 // `__aiContextLength` records how many history messages the service passed to the
-// AI on the most recent call. The FREE-vs-default LLM context window (10 vs 20) is
-// otherwise invisible at the HTTP boundary, so the Messages suite reads this to
-// verify the cost-control truncation. Harmless for every other test.
+// AI on the most recent call. It is otherwise invisible at the HTTP boundary, so the
+// Messages suite reads this to verify the AI gets the whole chat. Harmless elsewhere.
 mock.module("../modules/ai/ai.service.ts", () => ({
   generateAIResponse: async (
     _userMessage: string,

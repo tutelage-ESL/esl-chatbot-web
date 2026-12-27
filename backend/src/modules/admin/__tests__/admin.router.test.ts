@@ -211,11 +211,13 @@ describe("PUT /api/v1/admin/users/:id/subscription", () => {
 
 // ─────────────────────────────────────────────────────────────────────────
 describe("DELETE /api/v1/admin/users/:id/subscription", () => {
-  it("200 — cancelling a paid plan downgrades to FREE ACTIVE", async () => {
+  // Same rule as sign-up: only a verified account gets the FREE tier switched on.
+  it.each([[true, "ACTIVE"], [false, "INACTIVE"]] as const)("200 — cancelling a paid plan (email verified: %p) downgrades to FREE %s", async (emailVerified, status) => {
     const admin = await createAdmin();
     const student = track(
       await createTestUser({
         role: "STUDENT",
+        emailVerified,
         plan: "PREMIUM",
         status: "ACTIVE",
         paymentProvider: "CASH",
@@ -229,7 +231,7 @@ describe("DELETE /api/v1/admin/users/:id/subscription", () => {
 
     const sub = await prisma.subscription.findUnique({ where: { userId: student.id } });
     expect(sub?.plan).toBe("FREE");
-    expect(sub?.status).toBe("ACTIVE");
+    expect(sub?.status).toBe(status);
     expect(sub?.currentPeriodEnd).toBeNull();
   });
 
