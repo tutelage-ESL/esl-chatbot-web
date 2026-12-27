@@ -165,7 +165,7 @@ export async function saveLiveTurn(
     }),
     pcm ? uploadToR2(`audio/recordings/${sessionId}/${userMsgId}.wav`, pcmToWav(pcm), "audio/wav").catch(() => null) : null,
     pcm && plan !== "FREE" && env.AZURE_SPEECH_KEY
-      ? azureSTT(pcm, "audio/pcm", plan as "GOLD" | "PREMIUM", speechLanguage(tutorVoiceOf(learner).accent)).then((r) => r.pronunciation ?? null).catch(() => null)
+      ? azureSTT(pcm, plan as "GOLD" | "PREMIUM", speechLanguage(tutorVoiceOf(learner).accent)).then((r) => r.pronunciation ?? null).catch(() => null)
       : null,
   ]);
   const ev = scored?.evaluation ?? null;

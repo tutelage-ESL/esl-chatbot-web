@@ -36,8 +36,8 @@
 Switch to **Groq Whisper Turbo** — $0.00067/min (6× cheaper than Deepgram paid). Change is isolated to `deepgram.stt.ts`; no controller or service changes needed. Tradeoff: batch-only (no real-time streaming), but accuracy is equivalent.
 
 ### What breaks if Deepgram goes down
-- **Dev** and **FREE** voice messages return HTTP 503.
-- **GOLD/PREMIUM** voice messages are unaffected (they use Azure).
+- Recorded voice messages fail on **every plan** (Deepgram is the only provider that reads them).
+- Voice Lab live calls are unaffected (Gemini Live).
 - Text messages for all tiers are completely unaffected.
 
 ---
@@ -148,7 +148,7 @@ All three SDKs should be updated **quarterly** (not on every patch release). Bef
 3. **Fallbacks already in place** (no code change needed):
    - OpenAI LLM down → Gemini takes over automatically
    - OpenAI TTS down → Azure TTS takes over automatically
-   - Azure STT down → Deepgram takes over automatically (no pronunciation scores)
+   - Azure STT down → live calls keep working, just without pronunciation scores
 
 4. **Fallbacks that require a one-line code change:**
    - Deepgram down → swap to Groq in `deepgram.stt.ts`

@@ -9,7 +9,7 @@ import {
 } from "../sessions/sessions.service.ts";
 import { generateAIResponse, generateTTS, transcribeAudio } from "../ai/ai.service.ts";
 import { loadLearnerMemory, saveLearnerMemory, withMemory } from "../ai/memory.service.ts";
-import { speechLanguage, tutorVoiceOf } from "../ai/voices.ts";
+import { tutorVoiceOf } from "../ai/voices.ts";
 import { uploadToR2, deleteFromR2, audioExtFromMime } from "../../lib/r2-upload.ts";
 import { countAiReplyWords, cleanAiTitle } from "../../utils/aiReplyFormat.ts";
 import type { VoiceMessageResult } from "./messages.types.ts";
@@ -116,7 +116,7 @@ export async function sendVoiceMessage(
   });
 
   // ── 3. STT — transcribe first so an empty transcript never orphans an R2 file
-  const sttResult = await transcribeAudio(audioBuffer, mimeType, plan, speechLanguage(tutorVoiceOf(learnerProfile).accent));
+  const sttResult = await transcribeAudio(audioBuffer, mimeType);
   const transcript = sttResult.transcript.trim();
 
   if (!transcript) {
