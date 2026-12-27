@@ -226,16 +226,16 @@ Each module under `src/modules/[name]/` follows:
 - **Message type vs session mode:** `SessionMode` (TEXT/VOICE) is the starting mode. Individual `Message.type` (TEXT/VOICE) allows mixed-mode sessions — no separate MIXED enum needed.
 - **Session limits:** soft limit shows a warning; hard limit (soft+10) blocks further messages. Daily session cap prevents runaway costs.
 - **FREE tier cost controls:** 20 msg/session soft limit, 20 msg/day hard cap across all sessions, the whole chat goes to the LLM on every plan (chats are short because of the message limits). Reduces FREE tier AI cost ~65% vs naive design.
-- **AI integration:** `src/modules/ai/ai.service.ts` exports `generateAIResponse()` — routing by plan and environment:
-  - Dev (all plans) → `gemini-flash-latest` alias via `@google/genai`
+- **AI integration:** `src/modules/ai/ai.service.ts` exports `generateAIResponse()` (cleans the reply); `ai/llm.ts` picks the model. Every failure moves to the next provider and is logged as `[AI] <provider> failed, next: …` (`ai/fallback.ts`). Order: FREE Lite → OpenAI · GOLD Flash → Lite → OpenAI · PREMIUM OpenAI → Flash → Lite. All failed → 503 with a plain sentence; **never send a provider's error text to the learner**. Models:
+  - Dev (all plans) → `gemini-flash-lite-latest` alias via `@google/genai`
   - FREE → `gemini-flash-lite-latest` alias via `@google/genai` (pinned 2.5 IDs 404 for new API keys — always use the rolling aliases)
   - GOLD → `gemini-flash-latest` alias via `@google/genai`
-  - PREMIUM → GPT-5 mini (`gpt-5-mini`) via OpenAI SDK; **auto-falls back** to `gemini-flash-latest` if OpenAI errors
+  - PREMIUM → GPT-5 mini (`gpt-5-mini`) via OpenAI SDK
   - No API key → heuristic placeholder response
   - Model strings are constants in each provider file — model upgrades are one-line changes
   - Shared system prompt: `src/modules/ai/providers/prompt.ts`
   - See `docs/services/ai-providers.md` + `docs/ai-providers/llm.md` for full decision, costs, and upgrade paths.
-- **TTS stack:** Dev→Edge TTS (npm `msedge-tts` ≥ 2.1.1; 2.0.5 broke when Microsoft changed its token in 2026-11; falls back to Azure if configured) · FREE+GOLD→Azure Neural TTS (`AZURE_SPEECH_KEY`) · PREMIUM→OpenAI TTS-1-HD (`OPENAI_API_KEY`, already in stack). `generateTTS(text, plan, rate)` takes a speed change in percent (calls use -15 for A1/A2 learners). `AZURE_SPEECH_REGION` is normalized to Azure's id in `env.ts` ("UAE North" → `uaenorth`); the display name made every Azure STT/TTS call fail with "Unable to contact server". Future: Gemini 3.1 Flash TTS (launched Apr 2026, #2 global quality, same `GEMINI_API_KEY`) when GA. See `docs/ai-providers/tts.md`.
+- **TTS stack** (`ai/tts.ts`; never throws, logs `[TTS] <provider> failed`): prod order OpenAI (PREMIUM, US accent) → Azure → Deepgram Aura-2 (`DEEPGRAM_API_KEY`) → Edge; providers without a key are skipped. Dev→Edge TTS (npm `msedge-tts` ≥ 2.1.1; 2.0.5 broke when Microsoft changed its token in 2026-11; falls back to Azure if configured) · FREE+GOLD→Azure Neural TTS (`AZURE_SPEECH_KEY`) · PREMIUM→OpenAI TTS-1-HD (`OPENAI_API_KEY`, already in stack). `generateTTS(text, plan, rate)` takes a speed change in percent (calls use -15 for A1/A2 learners). `AZURE_SPEECH_REGION` is normalized to Azure's id in `env.ts` ("UAE North" → `uaenorth`); the display name made every Azure STT/TTS call fail with "Unable to contact server". Future: Gemini 3.1 Flash TTS (launched Apr 2026, #2 global quality, same `GEMINI_API_KEY`) when GA. See `docs/ai-providers/tts.md`.
 - **STT stack:** recorded voice messages → Deepgram Nova-3 on **every plan** (`ai/stt.ts`, `DEEPGRAM_API_KEY`) · GOLD+PREMIUM **live calls** → Azure pronunciation scores (`AZURE_SPEECH_KEY`). ⚠️ The Azure JS SDK reads raw PCM only; WebM/OGG/MP3 crash it (`this.binaryBody.byteLength`), so never send it a browser recording. See `docs/ai-providers/stt.md`.
 - **AI tier limits:** Session/day caps: FREE=3, GOLD=15, PREMIUM=50. Messages/session soft limits: FREE=20+10 buffer, GOLD=100+10 buffer, PREMIUM=150+10 buffer. FREE also has 20 msg/day hard cap.
 
