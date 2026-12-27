@@ -38,6 +38,8 @@ export interface AIResponse {
   title?: string;
   /** The complete new long-term memory list (memory.service.ts); null = keep it unchanged. */
   memory?: string[] | null;
+  /** Spoken replies only: the student is a beginner or asked for slower English, so read it slowly. */
+  slow?: boolean;
 }
 
 export interface ConversationMessage {

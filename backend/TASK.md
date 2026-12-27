@@ -4,6 +4,17 @@ Tasks are ordered by recommended priority. Work top-to-bottom.
 
 ---
 
+## 24. Owner feedback, part two ✅ BACKEND DONE (2026-12-27)
+- **Words → flashcards:** added right after each message, now also from voice messages and Voice Lab. Before, they
+  waited for the chat to end and spoken ones were never saved.
+- **"Speak slower / I'm a beginner":** the tutor drops to beginner English at once, its voice slows down, and it
+  remembers for the next chat. Voice messages now save the tutor's memory too (they never did).
+- [ ] After deploy, on a B1+ account: say "please speak slower, I am a beginner" by voice in AI Chat and in Voice Lab.
+      The instructions are tested, but how well the real models follow them can only be judged by ear.
+- Frontend part for Rekar: [docs/owner-feedback-frontend.md](../docs/owner-feedback-frontend.md)
+
+---
+
 ## 23. Chat voice silent, provider errors shown to learners ✅ CODE FIXED (2026-12-27), ⚠️ accounts need a check
 Found testing GOLD on prod: Voice Lab fine, but the chat's AI voice was silent and one message showed an OpenAI
 API error. Voice Lab runs on Gemini Live, so it doesn't touch Azure or OpenAI. Now every AI reply and voice has

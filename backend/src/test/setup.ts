@@ -58,14 +58,19 @@ process.env.FIB_CLIENT_SECRET = "test-client-secret";
 // `__aiContextLength` records how many history messages the service passed to the
 // AI on the most recent call. It is otherwise invisible at the HTTP boundary, so the
 // Messages suite reads this to verify the AI gets the whole chat. Harmless elsewhere.
+// `__aiOverride` lets a test choose parts of the AI's answer, and `__ttsOptions` records how the
+// tutor was last asked to speak.
 mock.module("../modules/ai/ai.service.ts", () => ({
   generateAIResponse: async (
     _userMessage: string,
     recentMessages?: unknown[],
   ) => {
-    (globalThis as Record<string, unknown>).__aiContextLength = recentMessages?.length ?? 0;
+    const g = globalThis as Record<string, unknown>;
+    g.__aiContextLength = recentMessages?.length ?? 0;
+    const override = (g.__aiOverride ?? {}) as { evaluation?: object };
     return {
     reply: "[mock AI] This is a deterministic test reply.",
+    ...override,
     evaluation: {
       grammarScore: 80,
       grammarErrors: [],
@@ -77,10 +82,14 @@ mock.module("../modules/ai/ai.service.ts", () => ({
       corrections: [],
       feedback: "Mock feedback — deterministic for tests.",
       newWords: [],
+      ...override.evaluation,
     },
     };
   },
-  generateTTS: async () => Buffer.alloc(0),
+  generateTTS: async (_text: string, _plan: string, _voice: unknown, options: unknown) => {
+    (globalThis as Record<string, unknown>).__ttsOptions = options;
+    return Buffer.alloc(0);
+  },
   transcribeAudio: async () => ({
     transcript: "[mock transcript]",
     pronunciationScore: null,

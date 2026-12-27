@@ -37,6 +37,32 @@ describe("buildSystemPrompt level rules", () => {
   });
 });
 
+describe("easier English on request", () => {
+  it("beats the saved level at once and for the rest of the chat, at every level", () => {
+    for (const level of ["A1", "A2", "B1", "C1", null]) {
+      const p = buildSystemPrompt(learner(level));
+      expect(p).toContain("asks you (in any language) for slower, easier or shorter English");
+      expect(p).toContain("Change from THIS reply on");
+      expect(p).toContain("Wants slow, simple English"); // kept for the next chat
+    }
+    expect(buildSystemPrompt(learner("B2"))).toContain("Reply in 10-30 English words");
+    expect(buildSystemPrompt(learner("A1"))).toContain("Go simpler than the rules above");
+  });
+
+  it("asks for the voice speed only when the reply is spoken", () => {
+    expect(buildSystemPrompt(learner("B2"), { spoken: true })).toContain('"slow": <true if');
+    expect(buildSystemPrompt(learner("B2"))).not.toContain('"slow"');
+  });
+
+  it("works on calls too", () => {
+    for (const level of ["A1", "B2", null]) {
+      const p = buildLiveInstruction(learner(level), "Ali");
+      expect(p).toContain("from your very next sentence speak much slower");
+      expect(p).toContain("Never just promise it");
+    }
+  });
+});
+
 describe("buildSystemPrompt call mode", () => {
   it("asks for a short English spoken reply with no layout or Kurdish line", () => {
     const p = buildSystemPrompt(learner("A1", "ku"), { spoken: true });

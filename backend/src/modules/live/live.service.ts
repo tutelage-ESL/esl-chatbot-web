@@ -11,6 +11,7 @@ import { liveSpeechConfig, speechLanguage, tutorVoiceOf } from "../ai/voices.ts"
 import { azureSTT } from "../ai/providers/azure.stt.ts";
 import { uploadToR2 } from "../../lib/r2-upload.ts";
 import { recordPracticeInBackground } from "../metrics/practice.service.ts";
+import { addChatWords } from "../vocabulary/vocabulary.chat.ts";
 import {
   createSession,
   FREE_MAX_MESSAGES_PER_DAY,
@@ -192,6 +193,7 @@ export async function saveLiveTurn(
           detectedCefrLevel: ev.detectedCefrLevel,
           corrections: ev.corrections as unknown as object[],
           feedback: ev.feedback,
+          newWords: (ev.newWords ?? []) as unknown as object[],
           pronunciationScore: pron?.overallScore ?? null,
           pronunciationIssues: pron?.issues.length ? (pron.issues as unknown as object[]) : undefined,
         },
@@ -214,7 +216,10 @@ export async function saveLiveTurn(
     });
   });
 
-  await saveLearnerMemory(userId, scored?.memory);
+  await Promise.all([
+    saveLearnerMemory(userId, scored?.memory),
+    addChatWords(userId, sessionId, userMsgId, ev?.newWords),
+  ]);
   recordPracticeInBackground(userId, sessionId, wordCount);
 
   return {
