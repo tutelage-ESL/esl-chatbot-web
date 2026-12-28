@@ -93,6 +93,15 @@ describe("Practice is recorded per message", () => {
     expect(m!.lastStudyDate!.getTime()).toBe(today().getTime());
   });
 
+  it("tells the learner when they reach a 7-day streak", async () => {
+    const u = track(await createTestUser({ metrics: { currentStreak: 6, longestStreak: 6, lastStudyDate: shiftDays(today(), -1) } }));
+    const session = await prisma.conversationSession.create({ data: { userId: u.id }, select: { id: true } });
+    await userMessage(u.id, session.id, new Date());
+    await recordPractice(u.id, session.id, 1);
+    expect((await prisma.userMetrics.findUnique({ where: { userId: u.id } }))!.currentStreak).toBe(7);
+    expect(await prisma.notification.count({ where: { userId: u.id, type: "STREAK_MILESTONE" } })).toBe(1);
+  });
+
   it("a long break counts as a fresh start, not as study time", async () => {
     const u = track(await createTestUser());
     const session = await prisma.conversationSession.create({ data: { userId: u.id }, select: { id: true } });

@@ -7,10 +7,11 @@ import { cleanAiTitle, sanitizeAiReply } from "../../utils/aiReplyFormat.ts";
 import { buildLiveInstruction } from "../ai/providers/prompt.ts";
 import { generateAIResponse } from "../ai/ai.service.ts";
 import { loadLearnerMemory, saveLearnerMemory, withMemory } from "../ai/memory.service.ts";
-import { liveSpeechConfig, speechLanguage, tutorVoiceOf } from "../ai/voices.ts";
+import { liveSpeechConfig, speaksSlowly, speechLanguage, tutorVoiceOf } from "../ai/voices.ts";
 import { azureSTT } from "../ai/providers/azure.stt.ts";
 import { uploadToR2 } from "../../lib/r2-upload.ts";
 import { recordPracticeInBackground } from "../metrics/practice.service.ts";
+import { saveChatWords } from "../vocabulary/vocabulary.service.ts";
 import {
   createSession,
   FREE_MAX_MESSAGES_PER_DAY,
@@ -99,7 +100,7 @@ export async function startLiveCall(userId: string): Promise<LiveCallStart> {
   if (!token.name) throw new AppError("Could not start the call. Please try again.", 503);
 
   const session = await createSession(userId, "VOICE", "Voice Lab call");
-  return { sessionId: session.id, token: token.name, model, expiresAt };
+  return { sessionId: session.id, token: token.name, model, expiresAt, slow: speaksSlowly(learner?.currentLevel, false) };
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -159,7 +160,7 @@ export async function saveLiveTurn(
   const userMsgId = crypto.randomUUID();
   const pcm = audioBase64 ? Buffer.from(audioBase64, "base64") : null;
   const [scored, audioUrl, pron] = await Promise.all([
-    generateAIResponse(user, history, withMemory(learner, memory), plan, { spoken: true }).catch((err) => {
+    generateAIResponse(user, history, withMemory(learner, memory), plan, { spoken: true, tutorReply: tutor }).catch((err) => {
       console.warn("[live] scoring skipped:", err instanceof Error ? err.message : err);
       return null;
     }),
@@ -192,6 +193,7 @@ export async function saveLiveTurn(
           detectedCefrLevel: ev.detectedCefrLevel,
           corrections: ev.corrections as unknown as object[],
           feedback: ev.feedback,
+          newWords: (ev.newWords ?? []) as unknown as object[],
           pronunciationScore: pron?.overallScore ?? null,
           pronunciationIssues: pron?.issues.length ? (pron.issues as unknown as object[]) : undefined,
         },
@@ -215,6 +217,7 @@ export async function saveLiveTurn(
   });
 
   await saveLearnerMemory(userId, scored?.memory);
+  await saveChatWords(userId, sessionId, ev?.newWords);
   recordPracticeInBackground(userId, sessionId, wordCount);
 
   return {
@@ -228,6 +231,8 @@ export async function saveLiveTurn(
       vocabularyLevel: ev.vocabularyLevel,
       feedback: ev.feedback,
     },
+    // The live model slows down only a little when asked, so the browser plays it slower too.
+    slow: scored && speaksSlowly(learner?.currentLevel, scored.easy),
     remainingMessages: plan === "FREE" ? Math.max(0, FREE_MAX_MESSAGES_PER_DAY - today - 1) : null,
   };
 }

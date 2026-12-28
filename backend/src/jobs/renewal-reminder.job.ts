@@ -3,7 +3,7 @@ import { logger } from "../config/index.ts";
 import { resend } from "../config/resend.ts";
 import { env, corsOrigins } from "../config/env.ts";
 import { Sentry } from "../config/sentry.ts";
-import { buildRenewalReminderHtml } from "./renewal-reminder.email.ts";
+import { buildRenewalReminderHtml, renewalReminderSubject } from "./renewal-reminder.email.ts";
 
 // How many days before the charge the reminder goes out.
 const REMIND_DAYS_BEFORE = 3;
@@ -77,7 +77,7 @@ export async function runRenewalReminderJob(): Promise<void> {
       const { error } = await resend.emails.send({
         from: env.EMAIL_FROM ?? "noreply@resend.dev",
         to: sub.user.email,
-        subject: `Your Tutelage ${sub.plan} plan renews in ${REMIND_DAYS_BEFORE} days`,
+        subject: renewalReminderSubject(sub.plan, REMIND_DAYS_BEFORE),
         html: buildRenewalReminderHtml({
           displayName: sub.user.displayName,
           plan: sub.plan,

@@ -4,7 +4,7 @@ import { deleteCache, cacheKeys } from "../../config/cache.ts";
 import { AppError } from "../../utils/AppError.ts";
 import { secondsUntilNextDay } from "../../utils/retryAfter.ts";
 import { learnerDay, timezoneOf } from "../../utils/learnerDay.ts";
-import { upsertSessionVocabulary } from "../vocabulary/vocabulary.service.ts";
+import { cleanChatWords } from "../vocabulary/vocabulary.service.ts";
 import { mostCommonLevel } from "../metrics/skills.service.ts";
 import type { NewVocabularyWord } from "../ai/ai.types.ts";
 import type {
@@ -267,7 +267,7 @@ export async function endSession(
  *
  * Practice itself (study time, streak, today's progress, skills) is already recorded per
  * message by metrics/practice.service.ts, so this only adds what needs the whole chat:
- * the session evaluation, the new words the AI found, and the day's skill snapshot.
+ * the session evaluation and the day's skill snapshot. New words are saved per message too.
  */
 export async function finalizeSession(sessionId: string): Promise<void> {
   const session = await prisma.conversationSession.findUnique({
@@ -357,11 +357,11 @@ export async function finalizeSession(sessionId: string): Promise<void> {
       ? pronounced.reduce((s, m) => s + (m.evaluation?.pronunciationScore ?? 0), 0) / pronounced.length
       : null;
 
-    // New vocabulary the AI found in this chat goes to the learner's word list
+    // The words the AI picked in this chat, for its summary (each message already saved its own)
     const rawVocab = evaluatedMessages.flatMap(
       (m) => ((m.evaluation?.newWords ?? []) as unknown as NewVocabularyWord[]),
     );
-    const sessionVocabulary = await upsertSessionVocabulary(userId, rawVocab);
+    const sessionVocabulary = cleanChatWords(rawVocab);
 
     await prisma.sessionEvaluation.create({
       data: {

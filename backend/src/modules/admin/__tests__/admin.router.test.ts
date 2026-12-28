@@ -211,7 +211,8 @@ describe("PUT /api/v1/admin/users/:id/subscription", () => {
 
 // ─────────────────────────────────────────────────────────────────────────
 describe("DELETE /api/v1/admin/users/:id/subscription", () => {
-  it("200 — cancelling a paid plan downgrades to FREE ACTIVE", async () => {
+  // AI access needs a verified email, so cancelling must not switch it on for an unverified account
+  it.each([[true, "ACTIVE"], [false, "INACTIVE"]] as const)("200 — cancelling a paid plan: verified %p → FREE %s", async (emailVerified, status) => {
     const admin = await createAdmin();
     const student = track(
       await createTestUser({
@@ -222,6 +223,7 @@ describe("DELETE /api/v1/admin/users/:id/subscription", () => {
         currentPeriodEnd: new Date(Date.now() + 30 * 86400000),
       }),
     );
+    await prisma.user.update({ where: { id: student.id }, data: { emailVerified } });
     const res = await request(app)
       .delete(`/api/v1/admin/users/${student.id}/subscription`)
       .set(auth(admin.token));
@@ -229,7 +231,7 @@ describe("DELETE /api/v1/admin/users/:id/subscription", () => {
 
     const sub = await prisma.subscription.findUnique({ where: { userId: student.id } });
     expect(sub?.plan).toBe("FREE");
-    expect(sub?.status).toBe("ACTIVE");
+    expect(sub?.status).toBe(status);
     expect(sub?.currentPeriodEnd).toBeNull();
   });
 

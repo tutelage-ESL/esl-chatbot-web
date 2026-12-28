@@ -1,5 +1,6 @@
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import type { Request, Response } from "express";
+import jwt from "jsonwebtoken";
 import { env } from "../config/env.ts";
 import { waitText } from "../utils/retryAfter.ts";
 
@@ -13,6 +14,25 @@ const skip = () => env.NODE_ENV !== "production";
 // so IPv6 addresses are normalised (raw req.ip lets IPv6 clients bypass limits).
 const userOrIpKey = (req: Request) =>
   (req as any).user?.id ?? ipKeyGenerator(req.ip ?? "anonymous");
+
+/**
+ * Per-visitor key for limiters that run BEFORE authenticate. A page refresh reaches us
+ * through the website's own server, so every visitor would share that one IP (as does a
+ * school on one network): a token we signed counts for its user, everyone else by IP.
+ * Expired access tokens still count for their user; forged ones don't verify → IP.
+ */
+export function visitorKey(req: Request): string {
+  try {
+    const bearer = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : null;
+    const claims = bearer
+      ? jwt.verify(bearer, env.JWT_ACCESS_SECRET, { ignoreExpiration: true })
+      : jwt.verify(req.body?.refreshToken, env.JWT_REFRESH_SECRET);
+    if (claims.sub) return `user:${claims.sub}`;
+  } catch {
+    // Guest or bad token
+  }
+  return ipKeyGenerator(req.ip ?? "anonymous");
+}
 
 /**
  * 429 handler for one limiter: says what was limited and how long to wait, via the
@@ -110,6 +130,7 @@ export const refreshTokenLimiter = rateLimit({
   standardHeaders: "draft-7",
   legacyHeaders: false,
   skip,
+  keyGenerator: visitorKey,
   handler: limited("Too many session refreshes."),
 });
 
@@ -201,6 +222,8 @@ export const globalLimiter = rateLimit({
   max: 500,
   standardHeaders: "draft-7",
   legacyHeaders: false,
-  skip,
+  // Token refreshes have their own limiter; here the body isn't parsed yet, so they'd count by IP.
+  skip: (req) => skip() || req.path === "/api/v1/auth/refresh",
+  keyGenerator: visitorKey,
   handler: limited("Too many requests."),
 });

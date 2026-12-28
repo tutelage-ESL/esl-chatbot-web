@@ -150,6 +150,10 @@ router.get("/:sessionId/messages", authenticate, listMessagesHandler);
  *                         createdAt: { type: string, format: date-time }
  *                     evaluation:
  *                       $ref: '#/components/schemas/MessageEvaluation'
+ *                     newWords:
+ *                       type: array
+ *                       items: { type: string }
+ *                       description: Words from this message that were just added to the student's flashcards. Empty when none are new.
  *       400: { description: Invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       401: { description: Missing or invalid token, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Session not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -260,6 +264,10 @@ router.post("/:sessionId/messages", authenticate, authorize("STUDENT"), sendMess
  *                           properties:
  *                             pronunciationScore: { type: integer, nullable: true, description: 0-100 overall pronunciation score (GOLD+PREMIUM only) }
  *                             pronunciationIssues: { type: array, nullable: true, items: { type: object } }
+ *                     newWords:
+ *                       type: array
+ *                       items: { type: string }
+ *                       description: Words from this message that were just added to the student's flashcards. Empty when none are new.
  *                     audioBase64:
  *                       type: string
  *                       nullable: true

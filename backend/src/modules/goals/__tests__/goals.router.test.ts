@@ -232,6 +232,7 @@ describe("PATCH /api/v1/goals/:id", () => {
   it("200 — setting progress records lastProgressUpdate", async () => {
     const s = await createStudent();
     const g = await makeGoal(s.id);
+    await prisma.goal.update({ where: { id: g.id }, data: { type: "GRAMMAR" } }); // the one type that isn't counted
     const res = await request(app)
       .patch(`/api/v1/goals/${g.id}`)
       .set(auth(s.token))
@@ -285,5 +286,114 @@ describe("DELETE /api/v1/goals/:id", () => {
     const g = await makeGoal(owner.id);
     const res = await request(app).delete(`/api/v1/goals/${g.id}`).set(auth(other.token));
     expect(res.status).toBe(403);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+describe("Goals a teacher gave", () => {
+  async function given() {
+    const tutor = await createTutor();
+    const student = await createStudent();
+    await classWith(tutor.id, student.id);
+    return { tutor, student, goal: await makeGoal(student.id, tutor.id) };
+  }
+  const patch = (id: string, token: string, body: object) =>
+    request(app).patch(`/api/v1/goals/${id}`).set(auth(token)).send(body);
+
+  it("403 — the student can't mark it done, pause it, edit it, set its progress or delete it", async () => {
+    const { student, goal } = await given();
+    for (const body of [{ status: "COMPLETED" }, { status: "PAUSED" }, { description: "Easier" }, { progress: 100 }]) {
+      expect((await patch(goal.id, student.token, body)).status).toBe(403);
+    }
+    expect((await request(app).delete(`/api/v1/goals/${goal.id}`).set(auth(student.token))).status).toBe(403);
+    expect((await prisma.goal.findUnique({ where: { id: goal.id } }))?.status).toBe("ACTIVE");
+  });
+
+  it("403 — a teacher who didn't give it can't mark it done", async () => {
+    const { goal } = await given();
+    const other = await createTutor();
+    expect((await patch(goal.id, other.token, { status: "COMPLETED" })).status).toBe(403);
+  });
+
+  it("200 — its teacher marks it done and the student is told", async () => {
+    const { tutor, student, goal } = await given();
+    const res = await patch(goal.id, tutor.token, { status: "COMPLETED" });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ status: "COMPLETED", progress: 100 });
+    const note = await prisma.notification.findFirst({ where: { userId: student.id, type: "GOAL_COMPLETED" } });
+    expect(note?.message).toContain("Your teacher marked your goal as done");
+  });
+
+  it("becomes the student's own goal once the teacher no longer teaches them", async () => {
+    const { tutor, student, goal } = await given();
+    // Still sharing one of two classes: nothing changes
+    const { id: second } = await classWith(tutor.id, student.id);
+    const [first] = await prisma.classUser.findMany({ where: { userId: student.id, classId: { not: second } } });
+    const leave = await request(app).delete(`/api/v1/classes/${first!.classId}/members/${student.id}`).set(auth(student.token));
+    expect(leave.status).toBe(200);
+    expect((await patch(goal.id, student.token, { status: "COMPLETED" })).status).toBe(403);
+
+    // No class left together (here the teacher deletes it)
+    expect((await request(app).delete(`/api/v1/classes/${second}`).set(auth(tutor.token))).status).toBe(200);
+    expect((await patch(goal.id, tutor.token, { description: "Harder" })).status).toBe(403);
+    const list = await request(app).get("/api/v1/goals").set(auth(student.token));
+    expect(list.body.data[0]).toMatchObject({ id: goal.id, assignedByTutorId: null, assignedByTutor: null });
+    const done = await patch(goal.id, student.token, { status: "COMPLETED" });
+    expect(done.status).toBe(200);
+    expect(done.body.data).toMatchObject({ status: "COMPLETED", assignedByTutorId: null });
+  });
+
+  it("403 — a goal from an admin stays given, without a shared class", async () => {
+    const student = await createStudent();
+    const goal = await makeGoal(student.id, (await createAdmin()).id);
+    expect((await patch(goal.id, student.token, { status: "COMPLETED" })).status).toBe(403);
+  });
+
+  it("200 — an admin can mark it done", async () => {
+    const { goal } = await given();
+    const admin = await createAdmin();
+    expect((await patch(goal.id, admin.token, { status: "COMPLETED" })).status).toBe(200);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+describe("Goal progress is counted from practice", () => {
+  const DAY = 86_400_000;
+  const START = new Date(Date.now() - 5 * DAY);
+  const before = new Date(START.getTime() - 3 * DAY);
+  const after = new Date(START.getTime() + 2 * DAY);
+  const day = (d: Date) => new Date(d.toISOString().slice(0, 10));
+
+  it("counts only what was done since the goal was set, for each type", async () => {
+    const s = await createStudent();
+    const other = await createStudent();
+    const goal = (type: "VOCABULARY" | "SPEAKING" | "CONVERSATION" | "STUDY_TIME" | "GRAMMAR", target: number) =>
+      prisma.goal.create({ data: { userId: s.id, type, description: type, target, startDate: START } });
+    await Promise.all([goal("VOCABULARY", 4), goal("SPEAKING", 10), goal("CONVERSATION", 1), goal("STUDY_TIME", 60), goal("GRAMMAR", 5)]);
+
+    const word = (userId: string, w: string, lastPracticed: Date | null) =>
+      prisma.vocabulary.create({ data: { userId, word: w, definition: "x", lastPracticed } });
+    await Promise.all([word(s.id, "old", before), word(s.id, "new", after), word(s.id, "never", null), word(other.id, "theirs", after)]);
+    await prisma.progress.createMany({ data: [
+      { userId: s.id, date: day(before), studyMinutes: 50 },
+      { userId: s.id, date: day(after), studyMinutes: 30 },
+      { userId: other.id, date: day(after), studyMinutes: 99 },
+    ] });
+    const chat = await prisma.conversationSession.create({ data: { userId: s.id, startedAt: after, messageCount: 2 } });
+    await prisma.conversationSession.create({ data: { userId: s.id, startedAt: after, messageCount: 0 } }); // opened, never used
+    await prisma.message.createMany({ data: [
+      { userId: s.id, sessionId: chat.id, role: "USER", type: "VOICE", content: "a", audioDurationSec: 150, createdAt: after },
+      { userId: s.id, sessionId: chat.id, role: "ASSISTANT", type: "VOICE", content: "b", audioDurationSec: 600, createdAt: after },
+    ] });
+
+    const res = await request(app).get("/api/v1/goals").set(auth(s.token));
+    const by = Object.fromEntries(res.body.data.map((g: { type: string; current: number | null; progress: number }) => [g.type, [g.current, g.progress]]));
+    expect(by).toEqual({
+      VOCABULARY: [1, 25],
+      SPEAKING: [2, 25], // 2.5 minutes
+      CONVERSATION: [1, 100],
+      STUDY_TIME: [30, 50],
+      GRAMMAR: [null, 0],
+    });
   });
 });

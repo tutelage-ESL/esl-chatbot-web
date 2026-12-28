@@ -98,6 +98,57 @@ afterAll(async () => {
 
 // ─────────────────────────────────────────────────────────────────────────
 describe("POST /api/v1/sessions/:sessionId/messages — send", () => {
+  it("201 — new words become flashcards at once, words the student already has are left alone", async () => {
+    const user = track(await createTestUser({ plan: "FREE", status: "ACTIVE" }));
+    const session = await makeSession(user.id);
+    const mine = await prisma.vocabulary.create({
+      data: { userId: user.id, word: "borrow", definition: "my own meaning", source: "ASSIGNED", srsInterval: 9 },
+    });
+    const send = () =>
+      request(app)
+        .post(`/api/v1/sessions/${session.id}/messages`)
+        .set("Authorization", `Bearer ${user.token}`)
+        .send({ content: "Hello there friend" });
+
+    try {
+      (globalThis as Record<string, unknown>).__aiNewWords = [
+        { word: "Borrow", definition: "take and give back later" },
+        { word: "perhaps", definition: "maybe" },
+        { word: "schedule", definition: "a plan of times" },
+        { word: "fourth", definition: "over the limit of 3 per message" },
+      ];
+      const first = await send();
+      expect(first.status).toBe(201);
+      expect(first.body.data.newWords.toSorted()).toEqual(["perhaps", "schedule"]);
+      expect((await send()).body.data.newWords).toEqual([]); // the same words again
+
+      const deck = await prisma.vocabulary.findMany({ where: { userId: user.id }, orderBy: { word: "asc" } });
+      expect(deck.map((w) => [w.word, w.source])).toEqual([["borrow", "ASSIGNED"], ["perhaps", "SESSION"], ["schedule", "SESSION"]]);
+      expect(deck[0]).toMatchObject({ definition: mine.definition, srsInterval: 9 });
+    } finally {
+      delete (globalThis as Record<string, unknown>).__aiNewWords;
+    }
+  });
+
+  it("201 — one conversation adds at most 20 words", async () => {
+    const user = track(await createTestUser({ plan: "FREE", status: "ACTIVE" }));
+    const session = await makeSession(user.id);
+    await prisma.vocabulary.createMany({
+      data: Array.from({ length: 19 }, (_, i) => ({ userId: user.id, word: `word${i}`, definition: "d", source: "SESSION" as const })),
+    });
+    try {
+      (globalThis as Record<string, unknown>).__aiNewWords = [{ word: "alpha", definition: "a" }, { word: "beta", definition: "b" }];
+      const res = await request(app)
+        .post(`/api/v1/sessions/${session.id}/messages`)
+        .set("Authorization", `Bearer ${user.token}`)
+        .send({ content: "Hello there friend" });
+      expect(res.body.data.newWords).toEqual(["alpha"]);
+      expect(await prisma.vocabulary.count({ where: { userId: user.id } })).toBe(20);
+    } finally {
+      delete (globalThis as Record<string, unknown>).__aiNewWords;
+    }
+  });
+
   it("201 — stores user message, AI reply, and evaluation; bumps session messageCount", async () => {
     const user = track(await createTestUser({ plan: "FREE", status: "ACTIVE" }));
     const session = await makeSession(user.id);
@@ -256,11 +307,10 @@ describe("POST /api/v1/sessions/:sessionId/messages — send", () => {
     expect(res.body.retryAfter).toBe(Number(res.headers["retry-after"]));
   });
 
-  it("context window — FREE plan truncates AI history to 10 messages", async () => {
-    const user = track(await createTestUser({ plan: "FREE", status: "ACTIVE" }));
+  it.each(["FREE", "PREMIUM"] as const)("context window — %s sends the AI the whole chat", async (plan) => {
+    const user = track(await createTestUser({ plan, status: "ACTIVE" }));
     const session = await makeSession(user.id);
-    // 25 total in the session (5 user keeps us under the 20/day cap), > both windows.
-    await fillMessages(session.id, user.id, { user: 5, assistant: 20 });
+    await fillMessages(session.id, user.id, { user: 5, assistant: 20 }); // 5 stays under FREE's 20 a day
 
     const res = await request(app)
       .post(`/api/v1/sessions/${session.id}/messages`)
@@ -268,21 +318,7 @@ describe("POST /api/v1/sessions/:sessionId/messages — send", () => {
       .send({ content: "what context did the model get" });
 
     expect(res.status).toBe(201);
-    expect((globalThis as Record<string, unknown>).__aiContextLength).toBe(10);
-  });
-
-  it("context window — PREMIUM plan sends up to 20 messages of AI history", async () => {
-    const user = track(await createTestUser({ plan: "PREMIUM", status: "ACTIVE" }));
-    const session = await makeSession(user.id);
-    await fillMessages(session.id, user.id, { user: 5, assistant: 20 });
-
-    const res = await request(app)
-      .post(`/api/v1/sessions/${session.id}/messages`)
-      .set("Authorization", `Bearer ${user.token}`)
-      .send({ content: "premium gets a wider window" });
-
-    expect(res.status).toBe(201);
-    expect((globalThis as Record<string, unknown>).__aiContextLength).toBe(20);
+    expect((globalThis as Record<string, unknown>).__aiContextLength).toBe(25);
   });
 });
 

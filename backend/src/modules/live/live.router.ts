@@ -38,12 +38,13 @@ const router = Router();
  *                 message: { type: string }
  *                 data:
  *                   type: object
- *                   required: [sessionId, token, model, expiresAt]
+ *                   required: [sessionId, token, model, expiresAt, slow]
  *                   properties:
  *                     sessionId: { type: string, format: uuid }
  *                     token: { type: string, description: One-use Gemini Live token (auth_tokens/...) }
  *                     model: { type: string, example: gemini-3.1-flash-live-preview }
  *                     expiresAt: { type: string, format: date-time }
+ *                     slow: { type: boolean, description: Play the tutor's voice slower from the start (A1/A2 learner) }
  *       401: { description: Missing or invalid token, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       403: { description: Subscription not active, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       429: { description: Daily conversations or messages used up, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
@@ -92,7 +93,7 @@ router.post("/calls", authenticate, authorize("STUDENT"), createSessionLimiter, 
  *                 message: { type: string }
  *                 data:
  *                   type: object
- *                   required: [evaluation, pronunciation, remainingMessages]
+ *                   required: [evaluation, pronunciation, remainingMessages, slow]
  *                   properties:
  *                     pronunciation:
  *                       type: object
@@ -127,6 +128,7 @@ router.post("/calls", authenticate, authorize("STUDENT"), createSessionLimiter, 
  *                         vocabularyLevel: { type: string }
  *                         feedback: { type: string }
  *                     remainingMessages: { type: integer, nullable: true, description: FREE messages left today; null = no cap }
+ *                     slow: { type: boolean, nullable: true, description: Play the next answers slower (beginner or the student asked for it); null = keep the current speed }
  *       401: { description: Missing or invalid token, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       404: { description: Session not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
  *       409: { description: Session already ended, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }

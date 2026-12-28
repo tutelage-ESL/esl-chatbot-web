@@ -37,6 +37,23 @@ describe("buildSystemPrompt level rules", () => {
   });
 });
 
+describe("easy mode: what the student says beats the saved level", () => {
+  it("is in every prompt, typed, spoken and live, whatever the saved level", () => {
+    for (const level of [null, "A1", "B1", "C1"]) {
+      for (const p of [
+        buildSystemPrompt(learner(level)),
+        buildSystemPrompt(learner(level), { spoken: true }),
+        buildLiveInstruction(learner(level), "Ali"),
+      ]) {
+        expect(p).toContain("speak slowly");
+        expect(p).toMatch(/for the rest of the (conversation|call)/);
+      }
+      expect(buildSystemPrompt(learner(level))).toContain('"easy": <true');
+      expect(buildLiveInstruction(learner(level), null)).toContain("Speak VERY slowly");
+    }
+  });
+});
+
 describe("buildSystemPrompt call mode", () => {
   it("asks for a short English spoken reply with no layout or Kurdish line", () => {
     const p = buildSystemPrompt(learner("A1", "ku"), { spoken: true });
@@ -61,6 +78,15 @@ describe("buildSystemPrompt call mode", () => {
   });
 });
 
+describe("buildSystemPrompt new words", () => {
+  it("also picks words from the tutor's side: its own reply, or what was really said on a call", () => {
+    expect(buildSystemPrompt(learner("A2"))).toContain("useful words from your own reply");
+    const call = buildSystemPrompt(learner("A2"), { spoken: true, tutorReply: 'You can "borrow" it.' });
+    expect(call).toContain("useful words from what the tutor really said");
+    expect(call).toContain(JSON.stringify('You can "borrow" it.'));
+  });
+});
+
 describe("buildSystemPrompt conversation first", () => {
   it("keeps talking, corrects at most one thing and never punctuation", () => {
     for (const p of [buildSystemPrompt(learner("A1")), buildSystemPrompt(learner("B2")), buildSystemPrompt(null)]) {
@@ -75,7 +101,7 @@ describe("buildSystemPrompt conversation first", () => {
 describe("buildSystemPrompt sentence starters", () => {
   it("gives starters every reply at A1, only when stuck at A2, never from B1", () => {
     expect(buildSystemPrompt(learner("A1"))).toContain("plus a sentence starter or two choices");
-    const a2 = buildSystemPrompt(learner("A2"));
+    const a2 = buildSystemPrompt(learner("A2")).split("EASY MODE")[0]!; // the normal rules; easy mode adds starters
     expect(a2).toContain("ONLY when the student");
     expect(a2).not.toContain("plus a sentence starter");
     const b1 = buildSystemPrompt(learner("B1"));

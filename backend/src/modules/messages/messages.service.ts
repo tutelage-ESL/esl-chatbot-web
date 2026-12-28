@@ -13,6 +13,7 @@ import { loadLearnerMemory, saveLearnerMemory, withMemory } from "../ai/memory.s
 import { countAiReplyWords, cleanAiTitle } from "../../utils/aiReplyFormat.ts";
 import type { SendMessageResult } from "./messages.types.ts";
 import { recordPracticeInBackground } from "../metrics/practice.service.ts";
+import { saveChatWords } from "../vocabulary/vocabulary.service.ts";
 import type { MessageType, Plan } from "@prisma/client";
 
 // ── Send message (user → AI → evaluate → store) ──────────
@@ -211,9 +212,10 @@ export async function sendMessage(
   });
 
   await saveLearnerMemory(userId, aiResult.memory);
+  const newWords = await saveChatWords(userId, sessionId, aiResult.evaluation.newWords);
   // Study time, streak, today's progress and skill scores follow every message, not "End session".
   recordPracticeInBackground(userId, sessionId, wordCount);
-  return result;
+  return { ...result, newWords };
 }
 
 // ── List messages for a session ───────────────────────────

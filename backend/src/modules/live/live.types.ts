@@ -7,6 +7,8 @@ export interface LiveCallStart {
   model: string;
   /** The token stops opening new calls after this; an open call may run until expiresAt. */
   expiresAt: string;
+  /** Play the tutor's voice slower from the first word: the student is a beginner. */
+  slow: boolean;
 }
 
 export interface LiveTurnScores {
@@ -26,4 +28,6 @@ export interface LiveTurnSaved {
   evaluation: LiveTurnScores | null;
   /** FREE's messages left today; null = no daily cap. 0 = end the call. */
   remainingMessages: number | null;
+  /** Play the tutor's next answers slower (beginner, or the student asked for it); null = no change, the scorer was busy. */
+  slow: boolean | null;
 }

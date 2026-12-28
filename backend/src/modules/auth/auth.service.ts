@@ -548,7 +548,7 @@ export async function googleAuth(
  * is rotated too: a new one is returned and the old one dies after a short grace
  * period. A client that keeps refreshing its access token (every ~20 min while the
  * app is open) therefore stays signed in indefinitely; one that is away longer than
- * the refresh lifetime (1h by default) has to sign in again.
+ * the refresh lifetime (7d by default) has to sign in again.
  */
 export async function refreshAccessToken(refreshToken: string): Promise<RefreshResult> {
   // Verify signature first

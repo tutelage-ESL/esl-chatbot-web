@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { Role, SubStatus } from "@prisma/client";
 import { prisma } from "../../config/database.ts";
+import { withProgress } from "../goals/goals.progress.ts";
 import { AppError } from "../../utils/AppError.ts";
 import type { UserListItem, UserDetail, MyProfile, DashboardData } from "./users.types.ts";
 import type { UpdateMyProfileInput, UpdateLearnerProfileInput } from "./users.schema.ts";
@@ -140,6 +141,7 @@ export async function getUserById(id: string): Promise<UserDetail> {
       goals: {
         select: {
           id: true,
+          userId: true,
           type: true,
           description: true,
           target: true,
@@ -253,7 +255,8 @@ export async function getUserById(id: string): Promise<UserDetail> {
   if (!user || user.isInternal) throw new AppError("User not found", 404);
 
   const { isInternal: _isInternal, ...safeUser } = user;
-  return safeUser as UserDetail;
+  const goals = (await withProgress(user.goals)).map(({ userId: _userId, ...g }) => g);
+  return { ...safeUser, goals } as UserDetail;
 }
 
 // ─── Self-profile ──────────────────────────────────────────────────────────────

@@ -28,6 +28,8 @@ export interface SendMessageResult {
     corrections: unknown;
     feedback: string;
   };
+  /** Words from this message that were just added to the learner's flashcards. */
+  newWords: string[];
 }
 
 export interface VoiceMessageResult {
@@ -63,6 +65,8 @@ export interface VoiceMessageResult {
     pronunciationScore: number | null;
     pronunciationIssues: unknown;
   };
+  /** Words from this message that were just added to the learner's flashcards. */
+  newWords: string[];
   audioBase64: string | null; // TTS audio as base64 MP3 — null if TTS not configured or failed
   pronunciation: PronunciationResult | null; // from Azure only (GOLD/PREMIUM); null for Dev/FREE
 }

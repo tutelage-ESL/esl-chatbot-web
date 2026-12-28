@@ -28,10 +28,6 @@ import {
 const NONEXISTENT_ID = "00000000-0000-4000-8000-000000000000";
 const createdUserIds: string[] = [];
 
-/** Mirrors the EMA formula in sessions.service.ts so float arithmetic matches exactly. */
-const ema = (old: number, newVal: number) =>
-  newVal > 0 ? Math.round((old * 0.85 + newVal * 0.15) * 10) / 10 : old;
-
 function track(u: TestUser): TestUser {
   createdUserIds.push(u.id);
   return u;
@@ -323,11 +319,12 @@ describe("GET /api/v1/sessions/:id — detail", () => {
 
 // ─────────────────────────────────────────────────────────────────────────
 describe("POST /api/v1/sessions/:id/end", () => {
-  it("200 — aggregates message evaluations, writes progress + metrics", async () => {
+  it("200 — sums up the message evaluations", async () => {
     const user = track(await createTestUser({ plan: "FREE", status: "ACTIVE" }));
     const s = await makeSession(user.id, { mode: "TEXT" });
     await addEvaluatedMessage(s.id, user.id, { grammar: 80, vocab: 70, fluency: 75, overall: 76, words: 10 });
     await addEvaluatedMessage(s.id, user.id, { grammar: 90, vocab: 60, fluency: 85, overall: 84, words: 20 });
+    await addEvaluatedMessage(s.id, user.id, { grammar: 85, vocab: 65, fluency: 80, overall: 80, words: 5 });
 
     const res = await request(app)
       .post(`/api/v1/sessions/${s.id}/end`)
@@ -337,7 +334,7 @@ describe("POST /api/v1/sessions/:id/end", () => {
     const data = res.body.data;
     expect(data.endedAt).not.toBeNull();
     expect(typeof data.durationSeconds).toBe("number");
-    expect(data.messageCount).toBe(2);
+    expect(data.messageCount).toBe(3);
 
     // Session evaluation averages
     const e = data.evaluation;
@@ -346,36 +343,26 @@ describe("POST /api/v1/sessions/:id/end", () => {
     expect(e.avgFluencyScore).toBe(80);
     expect(e.avgOverallScore).toBe(80);
     expect(e.avgPronunciationScore).toBeNull(); // text session
-    expect(e.detectedCefrLevel).toBe("C1"); // 80 → C1
-    expect(e.totalUserMessages).toBe(2);
-    expect(e.totalUserWords).toBe(30);
+    expect(e.detectedCefrLevel).toBe("B1"); // the level the AI gave most often, not a score band
+    expect(e.totalUserMessages).toBe(3);
+    expect(e.totalUserWords).toBe(35);
     expect(e.strengths).toContain("Strong grammar skills");
     expect(e.strengths).toContain("Strong fluency skills");
     expect(e.weaknesses).toHaveLength(0);
-
-    // Progress row for today
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const progress = await prisma.progress.findUnique({
-      where: { userId_date: { userId: user.id, date: today } },
-    });
-    expect(progress?.sessionsCount).toBe(1);
-    expect(progress?.messagesCount).toBe(2);
-    expect(progress?.wordsTyped).toBe(30);
-    expect(progress?.studyMinutes).toBeGreaterThanOrEqual(1);
-
-    // Lifetime metrics (fresh user → skills start at 0, streak starts at 1)
-    const metrics = await prisma.userMetrics.findUnique({ where: { userId: user.id } });
-    expect(metrics?.currentStreak).toBe(1);
-    expect(metrics?.longestStreak).toBe(1);
-    expect(metrics?.estimatedLevel).toBe("C1");
-    expect(metrics?.totalWordsTyped).toBe(30);
-    expect(metrics?.grammarSkill).toBe(ema(0, 85));
-    expect(metrics?.vocabularySkill).toBe(ema(0, 65));
-    expect(metrics?.fluencySkill).toBe(ema(0, 80));
   });
 
-  it("200 — session with no evaluated messages still updates progress, no evaluation", async () => {
+  it("200 — two messages are too few to name a level", async () => {
+    const user = track(await createTestUser());
+    const s = await makeSession(user.id, { mode: "TEXT" });
+    for (let i = 0; i < 2; i++) await addEvaluatedMessage(s.id, user.id, { grammar: 80, vocab: 70, fluency: 75, overall: 80, words: 10 });
+    const res = await request(app)
+      .post(`/api/v1/sessions/${s.id}/end`)
+      .set("Authorization", `Bearer ${user.token}`);
+    expect(res.body.data.evaluation.detectedCefrLevel).toBe("");
+  });
+
+  // Practice is recorded per message (see dashboard.router.test.ts), so opening and closing a chat is not practice
+  it("200 — an empty chat gets no evaluation and doesn't count as practice", async () => {
     const user = track(await createTestUser());
     const s = await makeSession(user.id, { mode: "TEXT" });
 
@@ -386,40 +373,7 @@ describe("POST /api/v1/sessions/:id/end", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.endedAt).not.toBeNull();
     expect(res.body.data.evaluation).toBeNull();
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const progress = await prisma.progress.findUnique({
-      where: { userId_date: { userId: user.id, date: today } },
-    });
-    expect(progress?.sessionsCount).toBe(1);
-    expect(progress?.messagesCount).toBe(0);
-  });
-
-  it("200 — crossing a 7-day streak fires a STREAK_MILESTONE notification", async () => {
-    const yesterday = new Date();
-    yesterday.setHours(0, 0, 0, 0);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    const user = track(
-      await createTestUser({
-        metrics: { currentStreak: 6, longestStreak: 6, lastStudyDate: yesterday },
-      }),
-    );
-    const s = await makeSession(user.id, { mode: "TEXT" });
-
-    const res = await request(app)
-      .post(`/api/v1/sessions/${s.id}/end`)
-      .set("Authorization", `Bearer ${user.token}`);
-    expect(res.status).toBe(200);
-
-    const metrics = await prisma.userMetrics.findUnique({ where: { userId: user.id } });
-    expect(metrics?.currentStreak).toBe(7);
-
-    const notif = await prisma.notification.findFirst({
-      where: { userId: user.id, type: "STREAK_MILESTONE" },
-    });
-    expect(notif).not.toBeNull();
+    expect(await prisma.progress.count({ where: { userId: user.id } })).toBe(0);
   });
 
   it("409 — ending an already-ended session", async () => {

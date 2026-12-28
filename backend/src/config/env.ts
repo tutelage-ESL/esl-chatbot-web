@@ -14,7 +14,7 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string(),
   JWT_ACCESS_EXPIRES: z.string().default("20m"),
   JWT_REFRESH_SECRET: z.string(),
-  JWT_REFRESH_EXPIRES: z.string().default("1h"),
+  JWT_REFRESH_EXPIRES: z.string().default("7d"),
 
   SENDGRID_API_KEY: z.string().optional(),
   SENDGRID_FROM_EMAIL: z.string().email().optional(),

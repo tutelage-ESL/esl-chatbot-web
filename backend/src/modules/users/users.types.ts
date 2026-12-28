@@ -79,6 +79,7 @@ export interface UserDetail extends UserListItem {
     difficulty: GoalDifficulty | null;
     status: GoalStatus;
     progress: number;
+    current: number | null;
     startDate: Date;
     targetDate: Date | null;
     completedDate: Date | null;

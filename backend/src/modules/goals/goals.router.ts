@@ -177,7 +177,7 @@ router.get("/:id", authenticate, getGoalHandler);
  * /goals/{id}:
  *   patch:
  *     summary: Update a goal
- *     description: Update description, target, difficulty, status, progress, targetDate, or actionPlan. Setting status to COMPLETED auto-sets completedDate and progress to 100.
+ *     description: Update description, target, difficulty, status, progress, targetDate, or actionPlan. Setting status to COMPLETED auto-sets completedDate and progress to 100. A goal given by a teacher or admin can only be changed or completed by the one who gave it, or an admin. Progress is counted from the student's practice; a sent `progress` is only kept for GRAMMAR goals, which can't be counted.
  *     tags: [Goals]
  *     security:
  *       - bearerAuth: []
@@ -235,7 +235,7 @@ router.get("/:id", authenticate, getGoalHandler);
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  *       403:
- *         description: "No access, or a student editing (not just progress/status) a goal a teacher or admin gave them"
+ *         description: "No access, or a student changing a goal a teacher or admin gave them"
  *       409:
  *         description: The goal is completed; only an admin can change it
  *       404:

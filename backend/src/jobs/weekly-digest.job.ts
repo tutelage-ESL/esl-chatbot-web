@@ -1,4 +1,5 @@
 import { prisma } from "../config/database.ts";
+import { withProgress } from "../modules/goals/goals.progress.ts";
 import { logger } from "../config/index.ts";
 import { resend } from "../config/resend.ts";
 import { env, corsOrigins } from "../config/env.ts";
@@ -157,9 +158,9 @@ export async function runWeeklyDigestJob(opts: DigestJobOptions = {}): Promise<v
         },
         goals: {
           where: { status: "ACTIVE" },
-          select: { description: true, progress: true, type: true },
+          select: { userId: true, description: true, progress: true, type: true, status: true, target: true, startDate: true },
           take: 3,
-          orderBy: { lastProgressUpdate: "desc" },
+          orderBy: { targetDate: { sort: "asc", nulls: "last" } }, // the next deadline first
         },
         _count: {
           select: {
@@ -197,7 +198,7 @@ export async function runWeeklyDigestJob(opts: DigestJobOptions = {}): Promise<v
           weeklyMessages,
           weeklyVocabPracticed,
           streak: user.metrics?.currentStreak ?? 0,
-          activeGoals: user.goals,
+          activeGoals: await withProgress(user.goals),
           vocabDue: user._count.vocabularies,
           estimatedLevel: user.metrics?.estimatedLevel ?? null,
           grammarSkill: user.metrics?.grammarSkill ?? 0,

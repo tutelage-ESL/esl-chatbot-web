@@ -66,6 +66,7 @@ mock.module("../modules/ai/ai.service.ts", () => ({
   ) => {
     (globalThis as Record<string, unknown>).__aiContextLength = recentMessages?.length ?? 0;
     return {
+    easy: (globalThis as Record<string, unknown>).__aiEasy as boolean | undefined,
     reply: "[mock AI] This is a deterministic test reply.",
     evaluation: {
       grammarScore: 80,
@@ -77,7 +78,7 @@ mock.module("../modules/ai/ai.service.ts", () => ({
       detectedCefrLevel: "B1",
       corrections: [],
       feedback: "Mock feedback — deterministic for tests.",
-      newWords: [],
+      newWords: ((globalThis as Record<string, unknown>).__aiNewWords as [] | undefined) ?? [],
     },
     };
   },

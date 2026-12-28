@@ -141,7 +141,7 @@ if (env.NODE_ENV !== "production") {
  *           description: JWT access token — expires in 20 minutes (JWT_ACCESS_EXPIRES). Send as Bearer token in Authorization header.
  *         refreshToken:
  *           type: string
- *           description: JWT refresh token — expires in 1 hour (JWT_REFRESH_EXPIRES) and is rotated by POST /auth/refresh once half its lifetime is used. Store securely (httpOnly cookie or secure storage).
+ *           description: JWT refresh token — expires in 7 days (JWT_REFRESH_EXPIRES) and is rotated by POST /auth/refresh once half its lifetime is used. Store securely (httpOnly cookie or secure storage).
  *         accessTokenExpiresAt:
  *           type: string
  *           format: date-time
@@ -280,7 +280,7 @@ router.post("/register", registerLimiter, registerHandler);
  *     tags: [Auth]
  *     description: >
  *       Standard email/password login. Returns an access token (20m) and a refresh
- *       token (1h), each with its expiry. If the account was created with Google Sign-In (no password),
+ *       token (7d), each with its expiry. If the account was created with Google Sign-In (no password),
  *       a 400 is returned with a clear message directing the user to Google login.
  *     requestBody:
  *       required: true

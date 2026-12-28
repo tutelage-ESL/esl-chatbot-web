@@ -86,6 +86,19 @@ router.use(authenticate, authorize("TUTOR", "ADMIN"));
  *                               className: { type: string }
  *                               lastPracticeAt: { type: string, format: date-time, nullable: true }
  *                         inactiveCount: { type: integer }
+ *                         goals:
+ *                           type: array
+ *                           description: Goals this tutor gave whose target is reached or whose date has passed
+ *                           items:
+ *                             type: object
+ *                             properties:
+ *                               goalId: { type: string, format: uuid }
+ *                               userId: { type: string, format: uuid }
+ *                               classId: { type: string, format: uuid }
+ *                               studentName: { type: string }
+ *                               description: { type: string }
+ *                               progress: { type: integer }
+ *                               reached: { type: boolean }
  *                     classes:
  *                       type: array
  *                       items:

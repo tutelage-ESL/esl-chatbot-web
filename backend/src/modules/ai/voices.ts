@@ -1,4 +1,5 @@
 import type { TutorAccent, VoiceGender } from "@prisma/client";
+import { BEGINNER_LEVELS } from "./providers/prompt.ts";
 
 // The tutor's voice, chosen by the student (LearnerProfile.tutorAccent / tutorVoice).
 // One place maps that choice to each provider's voice, so they all agree.
@@ -26,6 +27,11 @@ const MICROSOFT_VOICE: Record<TutorAccent, Record<VoiceGender, string>> = {
 };
 export const microsoftVoice = (v: TutorVoiceChoice) => MICROSOFT_VOICE[v.accent][v.gender];
 
+// Beginners, and anyone the tutor is in easy mode with, hear voice replies 20% slower.
+export const SLOW_RATE = 0.8;
+export const speaksSlowly = (level: string | null | undefined, easy: boolean | undefined) =>
+  easy === true || (level != null && BEGINNER_LEVELS.has(level));
+
 // OpenAI TTS (Premium chat) has no British voices: British always uses the Microsoft voice.
 export const OPENAI_VOICE: Record<VoiceGender, "nova" | "onyx"> = { FEMALE: "nova", MALE: "onyx" };
 
@@ -41,3 +47,6 @@ export function liveSpeechConfig(model: string, v: TutorVoiceChoice) {
   const voiceName = library ? LIVE_GB[v.gender] : LIVE_US[v.gender];
   return { languageCode: speechLanguage(v.accent), voiceConfig: { prebuiltVoiceConfig: { voiceName } } };
 }
+
+/** Azure and Edge read the text as XML: a plain "&" or "<" in a reply made the voice fail. */
+export const escapeXml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

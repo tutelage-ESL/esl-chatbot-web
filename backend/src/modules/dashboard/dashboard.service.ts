@@ -3,6 +3,7 @@ import { getCache, setCache, cacheKeys, cacheTTL } from "../../config/cache.ts";
 import { learnerDay, sameDay, shiftDays, timezoneOf, weekStart } from "../../utils/learnerDay.ts";
 import { computeSkills } from "../metrics/skills.service.ts";
 import { openTasksForStudent } from "../classes/classes.progress.ts";
+import { withProgress } from "../goals/goals.progress.ts";
 import type {
   DashboardOverviewData,
   DashboardVocabGrowth,
@@ -71,8 +72,8 @@ async function buildOverview(userId: string): Promise<DashboardOverviewData> {
       where: { userId, status: "ACTIVE" },
       orderBy: [{ targetDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
       take: 3,
-      select: { id: true, type: true, description: true, target: true, progress: true, targetDate: true },
-    }),
+      select: { id: true, userId: true, type: true, status: true, description: true, target: true, progress: true, startDate: true, targetDate: true },
+    }).then(withProgress),
     prisma.conversationSession.findMany({
       where: { userId, deletedAt: null, messageCount: { gt: 0 } },
       orderBy: { startedAt: "desc" },
@@ -102,7 +103,7 @@ async function buildOverview(userId: string): Promise<DashboardOverviewData> {
     skills: { ...skills, selfLevel: profile?.currentLevel ?? null, targetLevel: profile?.targetLevel ?? null },
     vocab,
     tasks,
-    goals: goals.map((g) => ({ ...g, type: g.type as string })),
+    goals: goals.map((g) => ({ id: g.id, type: g.type, description: g.description, target: g.target, progress: g.progress, targetDate: g.targetDate })),
     activity,
     recentChats: chats.map((c) => ({
       id: c.id,

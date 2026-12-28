@@ -18,7 +18,11 @@ interface VoiceState {
   conn: LiveTranscript | null;
   chunks: Buffer[];   // full recording buffer — sent to sendVoiceMessage on voice:end
   mimeType: string;
+  startedAt: number;
+  lastChunkAt: number; // start → last chunk is the recording's length, whenever it's sent
 }
+
+const MAX_DURATION_SEC = 600; // same cap as voiceMessageSchema on the HTTP route
 
 const voiceSessions = new WeakMap<AuthSocket, Map<string, VoiceState>>();
 
@@ -91,7 +95,8 @@ export function initVoiceHandlers(namespace: Namespace): void {
       // header, and losing it to a slow lookup made the whole recording undecodable.
       const prev = map.get(sessionId);
       if (prev?.conn) closeConn(prev.conn);
-      const state: VoiceState = { conn: null, chunks: [], mimeType };
+      const now = Date.now();
+      const state: VoiceState = { conn: null, chunks: [], mimeType, startedAt: now, lastChunkAt: now };
       map.set(sessionId, state);
       const drop = () => { if (map.get(sessionId) === state) map.delete(sessionId); };
 
@@ -140,6 +145,7 @@ export function initVoiceHandlers(namespace: Namespace): void {
 
       const chunk = Buffer.from(b64, "base64");
       state.chunks.push(chunk);
+      state.lastChunkAt = Date.now();
 
       // Chunks sent before the handshake completes are queued inside the live connection
       state.conn?.send(chunk);
@@ -180,10 +186,11 @@ export function initVoiceHandlers(namespace: Namespace): void {
       if (state.conn) closeConn(state.conn);
 
       const audioBuffer = Buffer.concat(state.chunks);
+      const durationSec = Math.min(MAX_DURATION_SEC, (state.lastChunkAt - state.startedAt) / 1000);
       const clientMsgId = `voice-${Date.now().toString(36)}`;
 
       try {
-        const result = await sendVoiceMessage(userId, sessionId, audioBuffer, state.mimeType);
+        const result = await sendVoiceMessage(userId, sessionId, audioBuffer, state.mimeType, durationSec);
         // The audio goes out once, in voice:tts below, not also inside message:response.
         const { audioBase64, ...saved } = result;
 

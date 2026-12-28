@@ -76,16 +76,14 @@ function sm2(
   return { interval, ease };
 }
 
-// ── Upsert session vocabulary ─────────────────────────────
-// Called by sessions.service at endSession() to bulk-insert AI-detected words.
-// Validates + deduplicates before writing. skipDuplicates preserves existing SRS state.
+// ── Words from a conversation ─────────────────────────────
+// The AI picks up to 3 words per message (prompt.ts); they become flashcards right away.
 
-export async function upsertSessionVocabulary(
-  userId: string,
-  rawWords: NewVocabularyWord[],
-): Promise<NewVocabularyWord[]> {
-  if (rawWords.length === 0) return [];
+const MAX_WORDS_PER_MESSAGE = 3;
+const MAX_WORDS_PER_SESSION = 20;
 
+/** The AI's picks, validated and without repeats. */
+export function cleanChatWords(rawWords: NewVocabularyWord[], max = MAX_WORDS_PER_SESSION): NewVocabularyWord[] {
   const seen = new Set<string>();
   const valid: NewVocabularyWord[] = [];
 
@@ -101,24 +99,49 @@ export async function upsertSessionVocabulary(
       partOfSpeech: w.partOfSpeech?.trim() || undefined,
       example: w.example?.trim() || undefined,
     });
-    if (valid.length >= 20) break; // safety cap per session
+    if (valid.length >= max) break;
   }
 
-  if (valid.length === 0) return [];
-
-  await prisma.vocabulary.createMany({
-    data: valid.map((w) => ({
-      userId,
-      word: w.word,
-      definition: w.definition,
-      partOfSpeech: w.partOfSpeech ?? null,
-      example: w.example ?? null,
-      source: "SESSION" as const,
-    })),
-    skipDuplicates: true,
-  });
-
   return valid;
+}
+
+/**
+ * Adds one message's words to the learner's flashcards, at most 20 per conversation, and
+ * returns the words that were really new. Words they already have keep their review state.
+ * Never throws: the message itself is already saved.
+ */
+export async function saveChatWords(
+  userId: string,
+  sessionId: string,
+  rawWords: NewVocabularyWord[] | undefined,
+): Promise<string[]> {
+  const words = cleanChatWords(rawWords ?? [], MAX_WORDS_PER_MESSAGE);
+  if (!words.length) return [];
+  try {
+    const session = await prisma.conversationSession.findUniqueOrThrow({ where: { id: sessionId }, select: { startedAt: true } });
+    const already = await prisma.vocabulary.count({
+      where: { userId, source: "SESSION", createdAt: { gte: session.startedAt } },
+    });
+    const room = MAX_WORDS_PER_SESSION - already;
+    if (room <= 0) return [];
+    const added = await prisma.vocabulary.createManyAndReturn({
+      data: words.slice(0, room).map((w) => ({
+        userId,
+        word: w.word,
+        definition: w.definition,
+        partOfSpeech: w.partOfSpeech ?? null,
+        example: w.example ?? null,
+        source: "SESSION" as const,
+      })),
+      skipDuplicates: true,
+      select: { word: true },
+    });
+    if (added.length) await deleteCache(cacheKeys.dashboard(userId));
+    return added.map((w) => w.word);
+  } catch (err) {
+    console.error("[vocabulary] Could not save the words of a message:", err instanceof Error ? err.message : err);
+    return [];
+  }
 }
 
 // ── Vocabulary stats ──────────────────────────────────────────

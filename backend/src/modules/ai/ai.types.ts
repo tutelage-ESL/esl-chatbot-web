@@ -32,6 +32,8 @@ export interface MessageEvaluationResult {
 }
 
 export interface AIResponse {
+  /** The tutor talked at beginner level (the student asked for it, or is one): read the reply slowly. */
+  easy?: boolean;
   reply: string;
   evaluation: MessageEvaluationResult;
   /** 2-4 word name for the conversation; saved only while the session has none. */
@@ -48,6 +50,8 @@ export interface ConversationMessage {
 /** spoken = the student spoke (voice message or call): short reply read aloud, quick model settings. */
 export interface ReplyOptions {
   spoken?: boolean;
+  /** Calls: what the tutor really said (the reply written here is thrown away), for picking new words. */
+  tutorReply?: string;
 }
 
 export interface LearnerContext {

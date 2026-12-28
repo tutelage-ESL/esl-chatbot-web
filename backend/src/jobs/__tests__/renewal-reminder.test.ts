@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { buildRenewalReminderHtml } from "../renewal-reminder.email.ts";
+import { buildRenewalReminderHtml, renewalReminderSubject } from "../renewal-reminder.email.ts";
 
 // DB-free unit tests — these run even when TEST_DATABASE_URL is unavailable.
 
@@ -50,5 +50,19 @@ describe("buildRenewalReminderHtml", () => {
     });
     expect(html).toContain("15 August 2026");
     expect(html).not.toContain("16 August 2026");
+  });
+
+  it("says the same in Kurdish: plan, date (UTC) and amount, right to left", () => {
+    const html = buildRenewalReminderHtml({ ...base, renewsOn: new Date("2026-08-15T23:30:00.000Z") });
+    expect(html).toContain('dir="rtl" lang="ckb"');
+    expect(html).toContain("زێڕین");
+    expect(html).toContain("١٥ی ئابی ٢٠٢٦");
+    expect(html).toContain("٢٥٬٠٠٠ دینار");
+  });
+
+  it("puts both languages in the subject", () => {
+    const subject = renewalReminderSubject("PREMIUM", 3);
+    expect(subject).toContain("Your Tutelage PREMIUM plan renews in 3 days");
+    expect(subject).toContain("پریمیۆمت دوای ٣ ڕۆژی");
   });
 });

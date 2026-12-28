@@ -214,19 +214,19 @@ async function generateAIResponseRaw(
 //   FREE + GOLD prod  → Azure Neural TTS (AZURE_SPEECH_KEY, same key as STT)
 //   PREMIUM prod      → OpenAI TTS-1-HD (OPENAI_API_KEY, same key as LLM); fallback to Azure
 //   No TTS key        → returns empty Buffer (voice message still works, just no playback audio)
-export async function generateTTS(text: string, plan: Plan, voice: TutorVoiceChoice = DEFAULT_TUTOR_VOICE): Promise<Buffer> {
+export async function generateTTS(text: string, plan: Plan, voice: TutorVoiceChoice = DEFAULT_TUTOR_VOICE, slow = false): Promise<Buffer> {
   const msVoice = microsoftVoice(voice);
   // Replies are stored as HTML — always strip to plain text here (not at call
   // sites) so no future caller can accidentally make the tutor read tags aloud.
   text = htmlToPlainText(text);
   if (isDev) {
     try {
-      return await edgeTTS(text, msVoice);
+      return await edgeTTS(text, msVoice, slow);
     } catch (err) {
       // Edge TTS is unofficial and breaks when Microsoft changes its token (it did in
       // 2026-11, fixed by msedge-tts 2.1.1). Use Azure if configured, else stay silent.
       console.warn("[TTS] Edge TTS failed in dev:", err instanceof Error ? err.message : err);
-      if (env.AZURE_SPEECH_KEY) return azureTTS(text, msVoice).catch(() => Buffer.alloc(0));
+      if (env.AZURE_SPEECH_KEY) return azureTTS(text, msVoice, slow).catch(() => Buffer.alloc(0));
       return Buffer.alloc(0);
     }
   }
@@ -234,7 +234,7 @@ export async function generateTTS(text: string, plan: Plan, voice: TutorVoiceCho
   // OpenAI has no British voices: a British accent uses the Microsoft voice on every plan.
   if (plan === "PREMIUM" && voice.accent === "US" && env.OPENAI_API_KEY) {
     try {
-      return await openaiTTS(text, OPENAI_VOICE[voice.gender]);
+      return await openaiTTS(text, OPENAI_VOICE[voice.gender], slow);
     } catch (err) {
       Sentry.withScope((scope) => {
         scope.setLevel("warning");
@@ -242,17 +242,17 @@ export async function generateTTS(text: string, plan: Plan, voice: TutorVoiceCho
         scope.setTag("ai.fallback", "azure-tts");
         Sentry.captureException(err);
       });
-      if (env.AZURE_SPEECH_KEY) return azureTTS(text, msVoice);
+      if (env.AZURE_SPEECH_KEY) return azureTTS(text, msVoice, slow);
       throw err;
     }
   }
 
-  if (env.AZURE_SPEECH_KEY) return azureTTS(text, msVoice);
+  if (env.AZURE_SPEECH_KEY) return azureTTS(text, msVoice, slow);
 
   // No paid TTS provider configured — fall back to Edge TTS (keyless, unofficial,
   // no SLA) so the tutor isn't silent. Empty buffer only if that fails too.
   try {
-    return await edgeTTS(text, msVoice);
+    return await edgeTTS(text, msVoice, slow);
   } catch (err) {
     Sentry.withScope((scope) => {
       scope.setLevel("warning");

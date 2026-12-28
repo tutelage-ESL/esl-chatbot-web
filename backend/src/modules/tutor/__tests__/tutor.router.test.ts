@@ -68,7 +68,7 @@ describe("GET /api/v1/tutor/dashboard", () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({
       totals: { classes: 0, students: 0, activeThisWeek: 0, toReview: 0, missing: 0 },
-      needsYou: { toReview: [], dueSoon: [], inactive: [], inactiveCount: 0 },
+      needsYou: { toReview: [], dueSoon: [], inactive: [], inactiveCount: 0, goals: [] },
       classes: [],
       commonMistakes: [],
     });
@@ -77,6 +77,27 @@ describe("GET /api/v1/tutor/dashboard", () => {
   it("200 — an ADMIN with no classes also gets a valid response", async () => {
     const admin = await createAdmin();
     expect((await get(admin.token)).status).toBe(200);
+  });
+
+  it("goals this tutor gave come back once reached or past their date", async () => {
+    const tutor = await createTutor();
+    const colleague = await createTutor();
+    const cls = await makeClass(tutor.id);
+    const s = await createStudent();
+    await addStudent(cls.id, s.id);
+    const start = new Date(Date.now() - 10 * DAY);
+    const goal = (description: string, data: { assignedByTutorId?: string; target?: number; targetDate?: Date }) =>
+      prisma.goal.create({ data: { userId: s.id, type: "CONVERSATION", target: 5, startDate: start, assignedByTutorId: tutor.id, description, ...data } });
+    await prisma.conversationSession.create({ data: { userId: s.id, messageCount: 1 } });
+    await goal("reached", { target: 1 });
+    await goal("late", { targetDate: new Date(Date.now() - 3 * DAY) });
+    await goal("still going", { targetDate: new Date(Date.now() + 3 * DAY) });
+    await goal("someone else's", { target: 1, assignedByTutorId: colleague.id });
+
+    const { goals } = (await get(tutor.token)).body.data.needsYou;
+    expect(goals.map((g: { description: string; reached: boolean; progress: number }) => [g.description, g.reached, g.progress]))
+      .toEqual([["reached", true, 100], ["late", false, 20]]);
+    expect(goals[0]).toMatchObject({ userId: s.id, classId: cls.id });
   });
 
   it("archived classes are left out; a student in two classes counts once; internal accounts never", async () => {
