@@ -12,6 +12,10 @@ import app from "../app.ts";
 import { env } from "../config/env.ts";
 import { prisma } from "../config/database.ts";
 
+// All test files share this client. One file closing it while another's background work was still
+// running broke every test after it ("Engine is not yet connected"); it closes when the run ends.
+prisma.$disconnect = async () => {};
+
 export { app, request, prisma };
 
 /** Seed users from prisma/seed.ts — all share password `password123`. */

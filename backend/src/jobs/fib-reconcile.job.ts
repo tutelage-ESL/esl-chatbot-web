@@ -4,6 +4,7 @@ import { logger } from "../config/index.ts";
 import { Sentry } from "../config/sentry.ts";
 import {
   applyFibStatusChange,
+  fibCheckouts,
   PAYMENT_RECOVERY_WINDOW_DAYS,
 } from "../modules/subscriptions/subscriptions.service.ts";
 
@@ -22,7 +23,7 @@ const DAY_MS = 24 * HOUR_MS;
 const RECOVERY_WINDOW_DAYS = PAYMENT_RECOVERY_WINDOW_DAYS;
 
 /**
- * Records younger than this are re-checked on EVERY run (every 15 min); older ones
+ * Payments younger than this are re-checked on EVERY run (every 15 min); older ones
  * only on the hourly sweep. Almost all drafts are abandoned QRs that will never be
  * paid, so polling all of them every 15 minutes for a week is mostly wasted calls
  * against FIB. The fresh tier keeps the minutes-after-payment window — the one that
@@ -38,19 +39,21 @@ const STALE_ALERT_HOURS = 24;
  *
  * The safety net for everything asynchronous about FIB: missed webhooks, slow
  * settlement, and renewals that never fire a callback. Runs every 15 minutes;
- * no-op when FIB credentials are not configured.
+ * no-op when FIB credentials are not configured. Between the hourly sweeps it only touches the
+ * database after a recent checkout: every query keeps Neon awake for 5 minutes, and that used up
+ * the free plan's monthly hours.
  */
-export async function runFibReconcileJob(): Promise<void> {
+export async function runFibReconcileJob(now = new Date()): Promise<void> {
   if (!fib) return;
 
-  const now = new Date();
   const recoveryCutoff = new Date(now.getTime() - RECOVERY_WINDOW_DAYS * DAY_MS);
   const freshCutoff = new Date(now.getTime() - FRESH_HOURS * HOUR_MS);
 
   // The */15 cron lands on :00, :15, :30, :45 — so minutes < 15 is exactly one run
-  // per hour. Used only to throttle cost, never to decide correctness: the fresh
-  // tier is checked on every run regardless.
+  // per hour. Used only to throttle cost, never to decide correctness: a
+  // fresh payment is checked on every run regardless.
   const isHourlySweep = now.getUTCMinutes() < 15;
+  if (!isHourlySweep && fibCheckouts.lastAt < freshCutoff.getTime()) return;
 
   // Renewal charges move `activeUntil` without changing status, so no webhook fires.
   // Scoped to subscriptions at or near their period end to keep this a handful of

@@ -38,6 +38,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const PAYMENT_RECOVERY_WINDOW_DAYS = 7;
 
+/**
+ * When someone last started a payment, so the reconcile job can leave the database asleep
+ * while nobody is paying. A restart counts as one, because it forgets the earlier ones.
+ * shortcut: kept in memory for the single server; move it to Redis when there are more.
+ */
+export const fibCheckouts = { lastAt: Date.now() };
+
 // Calendar-correct month addition (31 Jan + 1 month → 28/29 Feb, not 3 March).
 function addMonths(from: Date, months: number): Date {
   const d = new Date(from);
@@ -597,6 +604,7 @@ export async function initiateFibSubscription(
     throw err instanceof Error ? err : new Error(String(err));
   }
 
+  fibCheckouts.lastAt = Date.now();
   await prisma.fibSubscription.create({
     data: {
       userId,
