@@ -217,6 +217,7 @@ describe("DELETE /api/v1/admin/users/:id/subscription", () => {
     const student = track(
       await createTestUser({
         role: "STUDENT",
+        emailVerified,
         plan: "PREMIUM",
         status: "ACTIVE",
         paymentProvider: "CASH",

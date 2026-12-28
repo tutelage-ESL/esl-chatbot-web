@@ -56,18 +56,22 @@ process.env.FIB_CLIENT_SECRET = "test-client-secret";
 // being constructed at import time. Shapes mirror ai.types.ts (AIResponse / STTResult).
 
 // `__aiContextLength` records how many history messages the service passed to the
-// AI on the most recent call. The FREE-vs-default LLM context window (10 vs 20) is
-// otherwise invisible at the HTTP boundary, so the Messages suite reads this to
-// verify the cost-control truncation. Harmless for every other test.
+// AI on the most recent call. It is otherwise invisible at the HTTP boundary, so the
+// Messages suite reads this to verify the AI gets the whole chat. Harmless elsewhere.
+// `__aiOverride` lets a test choose parts of the AI's answer, and `__ttsSlow` records whether
+// the tutor was last asked to speak slowly.
 mock.module("../modules/ai/ai.service.ts", () => ({
   generateAIResponse: async (
     _userMessage: string,
     recentMessages?: unknown[],
   ) => {
-    (globalThis as Record<string, unknown>).__aiContextLength = recentMessages?.length ?? 0;
+    const g = globalThis as Record<string, unknown>;
+    g.__aiContextLength = recentMessages?.length ?? 0;
+    const override = (g.__aiOverride ?? {}) as object;
     return {
-    easy: (globalThis as Record<string, unknown>).__aiEasy as boolean | undefined,
+    easy: g.__aiEasy as boolean | undefined,
     reply: "[mock AI] This is a deterministic test reply.",
+    ...override,
     evaluation: {
       grammarScore: 80,
       grammarErrors: [],
@@ -78,11 +82,14 @@ mock.module("../modules/ai/ai.service.ts", () => ({
       detectedCefrLevel: "B1",
       corrections: [],
       feedback: "Mock feedback — deterministic for tests.",
-      newWords: ((globalThis as Record<string, unknown>).__aiNewWords as [] | undefined) ?? [],
+      newWords: (g.__aiNewWords as [] | undefined) ?? [],
     },
     };
   },
-  generateTTS: async () => Buffer.alloc(0),
+  generateTTS: async (_text: string, _plan: string, _voice: unknown, slow: boolean) => {
+    (globalThis as Record<string, unknown>).__ttsSlow = slow;
+    return Buffer.alloc(0);
+  },
   transcribeAudio: async () => ({
     transcript: "[mock transcript]",
     pronunciationScore: null,

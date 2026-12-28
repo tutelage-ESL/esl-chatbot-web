@@ -32,6 +32,7 @@ import {
   verifyEmailLimiter,
   resendVerificationLimiter,
   usernameCheckLimiter,
+  changePasswordLimiter,
 } from "../../middlewares/rateLimits.ts";
 
 const router = Router();
@@ -262,7 +263,7 @@ if (env.NODE_ENV !== "production") {
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       429:
- *         description: Rate limit exceeded (5 registrations per hour per IP)
+ *         description: Rate limit exceeded (60 registrations per hour per address)
  *         content:
  *           application/json:
  *             schema:
@@ -339,7 +340,7 @@ router.post("/register", registerLimiter, registerHandler);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       429:
- *         description: Rate limit exceeded (10 attempts per 15 minutes per IP)
+ *         description: Rate limit exceeded (10 failed attempts per 15 minutes per account, 100 per address)
  *         content:
  *           application/json:
  *             schema:
@@ -472,7 +473,7 @@ router.post("/login", loginLimiter, loginHandler);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       429:
- *         description: Rate limit exceeded (20 requests per 15 minutes per IP)
+ *         description: Rate limit exceeded (100 failed sign-ins per 15 minutes per address)
  *         content:
  *           application/json:
  *             schema:
@@ -599,7 +600,7 @@ router.get("/me", authenticate, meHandler);
  *       401:
  *         description: Invalid or expired refresh token
  *       429:
- *         description: Rate limit exceeded (30 requests per 15 minutes per IP). `Retry-After` header holds the wait in seconds.
+ *         description: Rate limit exceeded (30 requests per 15 minutes per user). `Retry-After` header holds the wait in seconds.
  *         content:
  *           application/json:
  *             schema:
@@ -701,7 +702,7 @@ router.post("/logout", logoutHandler);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       429:
- *         description: Rate limit exceeded (5 requests per hour per IP)
+ *         description: Rate limit exceeded (5 requests per hour per email, 60 per address)
  *         content:
  *           application/json:
  *             schema:
@@ -781,7 +782,7 @@ router.post("/forgot-password", forgotPasswordLimiter, forgotPasswordHandler);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       429:
- *         description: Rate limit exceeded (10 attempts per 15 minutes per IP)
+ *         description: Rate limit exceeded (10 failed attempts per 15 minutes per email, 100 per address)
  *         content:
  *           application/json:
  *             schema:
@@ -870,7 +871,7 @@ router.post("/reset-password", resetPasswordLimiter, resetPasswordHandler);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       429:
- *         description: Rate limit exceeded (10 attempts per 15 minutes per IP)
+ *         description: Rate limit exceeded (10 failed attempts per 15 minutes per email, 100 per address)
  *         content:
  *           application/json:
  *             schema:
@@ -929,7 +930,7 @@ router.post("/verify-email", verifyEmailLimiter, verifyEmailHandler);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       429:
- *         description: Rate limit exceeded (5 requests per hour per IP)
+ *         description: Rate limit exceeded (5 requests per hour per email, 60 per address)
  *         content:
  *           application/json:
  *             schema:
@@ -986,7 +987,7 @@ router.post("/resend-verification", resendVerificationLimiter, resendVerificatio
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       429:
- *         description: Rate limit exceeded (60 checks per minute per IP)
+ *         description: Rate limit exceeded (300 checks per minute per address)
  *         content:
  *           application/json:
  *             schema:
@@ -1070,7 +1071,7 @@ router.get("/username-available", usernameCheckLimiter, usernameAvailableHandler
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/change-password", authenticate, loginLimiter, changePasswordHandler);
+router.post("/change-password", authenticate, changePasswordLimiter, changePasswordHandler);
 
 // ─── POST /auth/link-google ───────────────────────────────────────────────────
 

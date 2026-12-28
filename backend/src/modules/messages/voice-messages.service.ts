@@ -9,7 +9,7 @@ import {
 } from "../sessions/sessions.service.ts";
 import { generateAIResponse, generateTTS, transcribeAudio } from "../ai/ai.service.ts";
 import { loadLearnerMemory, saveLearnerMemory, withMemory } from "../ai/memory.service.ts";
-import { speaksSlowly, speechLanguage, tutorVoiceOf } from "../ai/voices.ts";
+import { speaksSlowly, tutorVoiceOf } from "../ai/voices.ts";
 import { uploadToR2, deleteFromR2, audioExtFromMime } from "../../lib/r2-upload.ts";
 import { countAiReplyWords, cleanAiTitle } from "../../utils/aiReplyFormat.ts";
 import type { VoiceMessageResult } from "./messages.types.ts";
@@ -117,7 +117,7 @@ export async function sendVoiceMessage(
   });
 
   // ── 3. STT — transcribe first so an empty transcript never orphans an R2 file
-  const sttResult = await transcribeAudio(audioBuffer, mimeType, plan, speechLanguage(tutorVoiceOf(learnerProfile).accent));
+  const sttResult = await transcribeAudio(audioBuffer, mimeType);
   const transcript = sttResult.transcript.trim();
 
   if (!transcript) {
@@ -147,14 +147,9 @@ export async function sendVoiceMessage(
     const aiResult = await generateAIResponse(transcript, recentMessages, withMemory(learnerProfile, memory), plan, { spoken: true });
 
     // ── 5. TTS — synthesize AI reply ─────────────────────────────────────────
-    let ttsBuffer: Buffer;
-    try {
-      const slow = speaksSlowly(learnerProfile?.currentLevel, aiResult.easy);
-      ttsBuffer = await generateTTS(aiResult.reply, plan, tutorVoiceOf(learnerProfile), slow); // generateTTS strips HTML internally
-    } catch (err) {
-      console.error("[TTS] Failed, continuing without audio:", err instanceof Error ? err.message : err);
-      ttsBuffer = Buffer.alloc(0);
-    }
+    // Empty when every voice provider failed: the learner still gets the text reply.
+    const slow = speaksSlowly(learnerProfile?.currentLevel, aiResult.easy);
+    const ttsBuffer = await generateTTS(aiResult.reply, plan, tutorVoiceOf(learnerProfile), slow);
 
     // ── 5b. Upload TTS audio to R2 ───────────────────────────────────────────
     let ttsUrl: string | null = null;
@@ -271,6 +266,7 @@ export async function sendVoiceMessage(
       };
     });
 
+    await saveLearnerMemory(userId, aiResult.memory);
     const newWords = await saveChatWords(userId, sessionId, aiResult.evaluation.newWords);
     // Study time, streak, today's progress and skills (incl. speaking) follow every message.
     recordPracticeInBackground(userId, sessionId, wordCount);

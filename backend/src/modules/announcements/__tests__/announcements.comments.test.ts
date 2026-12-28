@@ -174,3 +174,34 @@ describe("delete and archived classes", () => {
     expect((await comment(base, student.token, "x")).status).toBe(409);
   });
 });
+
+describe("internal (stealth) authors", () => {
+  it("others see a neutral author, the author sees themselves, and the notification hides the name", async () => {
+    const { tutor, student, classId, base } = await setup();
+    const hidden = track(await createTestUser({ role: "ADMIN", isInternal: true }));
+    await prisma.user.update({ where: { id: hidden.id }, data: { displayName: "Secret Monitor" } });
+    expect((await comment(base, hidden.token, "Well done all")).status).toBe(201);
+    await request(app).post(`/api/v1/classes/${classId}/announcements`).set(auth(hidden.token)).send({ content: "From staff" });
+
+    const otherAdmin = await createAdmin();
+    for (const viewer of [student, tutor, otherAdmin]) {
+      const comments = await request(app).get(`${base}/comments`).set(auth(viewer.token));
+      const posts = await request(app).get(`/api/v1/classes/${classId}/announcements`).set(auth(viewer.token));
+      expect(comments.body.data[0]).toMatchObject({ content: "Well done all", author: { displayName: "Tutelage Team" } });
+      const body = JSON.stringify([comments.body, posts.body]);
+      for (const leak of [hidden.id, "Secret Monitor", "isInternal"]) expect(body).not.toContain(leak);
+    }
+
+    const own = await request(app).get(`${base}/comments`).set(auth(hidden.token));
+    expect(own.body.data[0].author).toMatchObject({ id: hidden.id, displayName: "Secret Monitor" });
+    expect(JSON.stringify(own.body)).not.toContain("isInternal");
+
+    // Sent in the background, so give it a moment.
+    let note = null;
+    for (let i = 0; i < 40 && !note; i++) {
+      note = await prisma.notification.findFirst({ where: { userId: tutor.id, type: "ANNOUNCEMENT_COMMENT" } });
+      if (!note) await Bun.sleep(25);
+    }
+    expect(note?.message).toStartWith("Tutelage Team commented");
+  });
+});

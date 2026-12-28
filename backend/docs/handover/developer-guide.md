@@ -157,7 +157,7 @@ constants. Summary (full detail in [`../ai-providers/`](../ai-providers/)):
 - **LLM**: dev → Gemini Flash; FREE → Gemini 2.5 Flash-Lite; GOLD → Gemini 2.5 Flash;
   PREMIUM → GPT-5 mini (OpenAI, auto-falls back to Gemini). No key → heuristic stub.
 - **TTS**: dev → Edge TTS (free); FREE+GOLD → Azure Neural; PREMIUM → OpenAI TTS-1-HD.
-- **STT**: dev+FREE → Deepgram Nova-3; GOLD+PREMIUM → Azure (adds pronunciation scoring).
+- **STT**: recorded messages → Deepgram Nova-3 on every plan; GOLD+PREMIUM live calls → Azure pronunciation scoring (PCM only).
 - **Storage**: Cloudflare R2 for audio/avatars; falls back to local disk in dev.
 
 All provider keys are optional — the matching feature returns 503 (or a stub) when a

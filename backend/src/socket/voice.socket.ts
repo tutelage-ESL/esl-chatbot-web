@@ -237,9 +237,7 @@ export function initVoiceHandlers(namespace: Namespace): void {
           else if (err.statusCode === 422) code = "NO_SPEECH";
           else if (err.statusCode === 429) code = "LIMIT_REACHED";
           else if (err.statusCode === 503) code = "STT_UNAVAILABLE";
-        } else if (err instanceof Error) {
-          message = err.message;
-        }
+        } // anything else is internal (e.g. a provider's billing error): logged above, never shown
 
         socket.emit("voice:error", { sessionId, clientMsgId, code, message });
       }

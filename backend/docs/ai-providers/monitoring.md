@@ -36,8 +36,8 @@
 Switch to **Groq Whisper Turbo** — $0.00067/min (6× cheaper than Deepgram paid). Change is isolated to `deepgram.stt.ts`; no controller or service changes needed. Tradeoff: batch-only (no real-time streaming), but accuracy is equivalent.
 
 ### What breaks if Deepgram goes down
-- **Dev** and **FREE** voice messages return HTTP 503.
-- **GOLD/PREMIUM** voice messages are unaffected (they use Azure).
+- Recorded voice messages fail on **every plan** (Deepgram is the only provider that reads them).
+- Voice Lab live calls are unaffected (Gemini Live).
 - Text messages for all tiers are completely unaffected.
 
 ---
@@ -71,8 +71,8 @@ Azure does **not** allow in-place upgrade from F0 to S0.
 4. Delete the old F0 resource (Azure charges $0 for idle F0, but clean up anyway)
 
 ### What breaks if Azure goes down
-- **GOLD/PREMIUM STT**: falls back to Deepgram automatically (no pronunciation scores, but voice messages still work — transcript + AI reply still returned).
-- **GOLD/PREMIUM TTS**: `generateTTS()` returns empty Buffer — AI text reply still shows in the response, just no audio playback.
+- **Voice replies in chat** switch to Deepgram Aura-2, then Edge TTS. Look for `[TTS] azure failed` in the logs.
+- **GOLD/PREMIUM live calls** keep working, without pronunciation scores.
 - **Text messages** for all tiers are completely unaffected.
 - **Dev** is unaffected (uses Edge TTS + Deepgram).
 
@@ -92,8 +92,9 @@ Azure does **not** allow in-place upgrade from F0 to S0.
 | Better model available | One-line change to the model constant; test in dev first |
 
 ### What breaks if Gemini goes down
-- FREE and GOLD LLM responses fail → sessions return 500.
-- PREMIUM falls back to Gemini if OpenAI also fails → same.
+- FREE, GOLD and PREMIUM replies come from OpenAI. Look for `[AI] gemini-flash failed` in the logs.
+- If OpenAI is down or out of credit too, learners see "The AI tutor is busy right now" (503).
+- Voice Lab calls stop: they run on Gemini Live only.
 - Voice messages (STT/TTS) are unaffected — they run before/after the LLM step and are independent.
 
 ---
@@ -109,10 +110,11 @@ Azure does **not** allow in-place upgrade from F0 to S0.
 |-----------|--------|
 | Unexpected spend spike | Check for runaway PREMIUM user sessions; add per-user rate limiting |
 | Model deprecated | Update model constant in `src/modules/ai/providers/openai.llm.ts` and `openai.tts.ts` |
-| API outage | Auto-fallback to Gemini is already wired in `ai.service.ts` — no manual action needed |
+| API outage | Auto-fallback to Gemini is already wired in `ai/llm.ts` — no manual action needed |
 
 ### What breaks if OpenAI goes down
-Nothing visible to users — `generateAIResponse()` automatically retries with Gemini 2.5 Flash. TTS falls back to Azure Neural TTS. The fallback is logged at `[AI] OpenAI failed, falling back to Gemini`.
+PREMIUM replies switch to Gemini, and PREMIUM voices to Azure. FREE and GOLD lose their last backup, so keep
+credit on the account. The reason is logged at `[AI] openai failed` and `[TTS] openai failed`.
 
 ---
 
@@ -141,16 +143,15 @@ All three SDKs should be updated **quarterly** (not on every patch release). Bef
    - OpenAI: `status.openai.com`
 
 2. **Check your own logs** — error messages are prefixed:
-   - `[TTS]` — TTS failure (non-fatal, audio just won't play)
-   - `[AI]` — LLM failure (fatal for that request)
+   - `[TTS] <provider> failed, next: <provider>. Reason: ...` — voice failure. Silent only when next is `none`
+   - `[AI] <provider> failed, next: <provider>. Reason: ...` — reply failure. Fatal only when next is `none`
    - Azure errors surface as: `Azure STT canceled: ...` or `Azure TTS failed: ...`
 
 3. **Fallbacks already in place** (no code change needed):
    - OpenAI LLM down → Gemini takes over automatically
-   - OpenAI TTS down → Azure TTS takes over automatically
-   - Azure STT down → Deepgram takes over automatically (no pronunciation scores)
+   - Any voice down → the next one takes over: OpenAI (PREMIUM) → Azure → Deepgram → Edge (`ai/tts.ts`)
+   - Gemini Flash down → Flash-Lite, then OpenAI (`ai/llm.ts`)
+   - Azure STT down → live calls keep working, just without pronunciation scores
 
 4. **Fallbacks that require a one-line code change:**
    - Deepgram down → swap to Groq in `deepgram.stt.ts`
-   - Azure TTS down + OpenAI TTS down → Edge TTS is dev-only; for production, add a Groq/ElevenLabs TTS key
-   - Gemini down → add OpenAI key, flip FREE/GOLD to use `callOpenAILLM()` in `ai.service.ts`

@@ -175,11 +175,8 @@ router.post("/:sessionId/messages", authenticate, authorize("STUDENT"), sendMess
  *       (same evaluation pipeline as text messages), synthesises TTS audio, and returns
  *       everything in one response.
  *
- *       **STT routing by plan:**
- *       - Dev + FREE → Deepgram Nova-3 (`DEEPGRAM_API_KEY`)
- *       - GOLD + PREMIUM → Azure Speech + Pronunciation Assessment (`AZURE_SPEECH_KEY`)
- *         - GOLD: accuracy + fluency + completeness
- *         - PREMIUM: + prosody score
+ *       **STT:** Deepgram Nova-3 on every plan (`DEEPGRAM_API_KEY`). `pronunciation` is `null` here:
+ *       pronunciation scores come from Voice Lab live calls (GOLD + PREMIUM) only.
  *
  *       **TTS routing by plan:**
  *       - Dev → Edge TTS (no key)
@@ -189,7 +186,7 @@ router.post("/:sessionId/messages", authenticate, authorize("STUDENT"), sendMess
  *       **Accepted audio formats:**
  *       - `audio/webm` — Chrome, Edge, Firefox (default MediaRecorder output)
  *       - `audio/ogg` — Firefox alternative
- *       - `audio/mp4` — Safari (AAC codec; no pronunciation assessment — falls back to Deepgram)
+ *       - `audio/mp4` — Safari (AAC codec)
  *       - `audio/mpeg` — MP3
  *       - `audio/wav` — WAV
  *

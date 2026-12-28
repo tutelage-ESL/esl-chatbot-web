@@ -35,6 +35,12 @@ export const speaksSlowly = (level: string | null | undefined, easy: boolean | u
 // OpenAI TTS (Premium chat) has no British voices: British always uses the Microsoft voice.
 export const OPENAI_VOICE: Record<VoiceGender, "nova" | "onyx"> = { FEMALE: "nova", MALE: "onyx" };
 
+// Deepgram Aura-2: the backup when the voices above are unavailable.
+export const DEEPGRAM_VOICE: Record<TutorAccent, Record<VoiceGender, string>> = {
+  US: { FEMALE: "aura-2-thalia-en", MALE: "aura-2-apollo-en" },
+  GB: { FEMALE: "aura-2-pandora-en", MALE: "aura-2-draco-en" },
+};
+
 // Gemini Live. Checked 2026-11-19 with real calls: gemini-3.8-live accepts the British
 // voice-library voices; gemini-3.1-flash-live-preview rejects them ("No matching speaker
 // voice"), so on it a British call uses the standard voice + en-GB + the accent instruction.

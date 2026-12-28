@@ -1,7 +1,14 @@
 # STT Provider — Decision & Reference
 
 > Decided: 2026-04-17 (Reconfirmed: 2026-04-17 — no changes after full re-research)
-> Status: **Confirmed** — Deepgram Nova-3 (Dev + FREE) · Azure Speech (GOLD + PREMIUM)
+> Status: **Changed 2026-12-27** — Deepgram Nova-3 for recorded voice messages on every plan ·
+> Azure Speech only scores pronunciation in GOLD/PREMIUM **live calls**
+>
+> **Why:** the Azure SDK for JavaScript only reads raw PCM. For WebM, OGG and MP3 it builds no audio
+> header and crashes (`this.binaryBody.byteLength`), on any OS, with any key or region. That broke
+> every GOLD/PREMIUM voice message on prod. Live calls send PCM, so they work. To get pronunciation
+> scores on recordings too, decode them to 16 kHz mono PCM first (e.g. ffmpeg) and call `azureSTT(pcm)`.
+> The provider comparison and cost figures below are the original April research.
 > Implementation: Phase 5+ (not needed for text-only Phase 4)
 > **SDK versions:** `@deepgram/sdk@5.x` · `microsoft-cognitiveservices-speech-sdk@1.50.x`
 
@@ -14,7 +21,7 @@ When a student records a voice message:
 2. Transcribed text is returned
 3. Text flows into the same LLM pipeline as text messages (evaluation + AI reply)
 
-For GOLD and PREMIUM, the same Azure STT call also returns **pronunciation scores** — no extra charge, same API call.
+Pronunciation scores come from Azure during GOLD/PREMIUM live calls, not from recorded messages.
 
 ---
 
@@ -39,14 +46,14 @@ For GOLD and PREMIUM, the same Azure STT call also returns **pronunciation score
 |-------------|----------|--------|
 | **Development** | Deepgram Nova-3 | $200 credit = unlimited dev testing. Real-time streaming matches production behavior. |
 | **FREE production** | Deepgram Nova-3 | $200 covers ~46,500 batch minutes. At 100 users × 50 min/month = ~9 years. After credit: switch to Groq ($0.00067/min) or renew. |
-| **GOLD production** | Azure Speech | Pronunciation assessment is included in the same STT call at no extra charge. Only commercial provider with phoneme-level scoring. |
-| **PREMIUM production** | Azure Speech | Full pronunciation: accuracy + fluency + completeness + prosody + accent. Same price as GOLD — richer output via API parameters only. |
+| **GOLD / PREMIUM production** | Deepgram Nova-3 | Azure can't read browser recordings (see the note at the top). |
+| **GOLD / PREMIUM live calls** | Azure Speech | Pronunciation scores from raw PCM. GOLD: accuracy + fluency + completeness. PREMIUM: + prosody. |
 
 **API keys needed (STT): 2**
-- `DEEPGRAM_API_KEY` — Dev + FREE tier (batch transcription via `sendVoiceMessage`) **and** Socket.io live streaming for partial-transcript UX on all plans
-- `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` — GOLD + PREMIUM (authoritative batch transcription + pronunciation scores)
+- `DEEPGRAM_API_KEY` — every plan (batch transcription via `sendVoiceMessage`) **and** Socket.io live streaming for partial-transcript UX on all plans
+- `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` — GOLD + PREMIUM live-call pronunciation scores
 
-> **Deepgram live streaming note:** The `/chat` Socket.io namespace uses `@deepgram/sdk` `client.listen.v1.connect()` to stream audio in real time for partial-transcript display while the user records. This is UX-only — the authoritative transcript that drives the LLM pipeline still comes from the batch STT call inside `sendVoiceMessage`. On GOLD/PREMIUM where Azure is the batch provider, Deepgram still runs for the live preview; this means GOLD/PREMIUM users see partial transcripts (via Deepgram, ~$0.0077/min streaming) plus get the authoritative transcript + pronunciation scores from Azure. Safari users (`audio/mp4`) skip the live connection entirely since Deepgram streaming doesn't support MP4 — they still get the full batch pipeline.
+> **Deepgram live streaming note:** The `/chat` Socket.io namespace uses `@deepgram/sdk` `client.listen.v1.connect()` to stream audio in real time for partial-transcript display while the user records. This is UX-only — the authoritative transcript that drives the LLM pipeline still comes from the batch STT call inside `sendVoiceMessage`. Safari users (`audio/mp4`) skip the live connection entirely since Deepgram streaming doesn't support MP4 — they still get the full batch pipeline.
 
 ---
 
@@ -94,13 +101,13 @@ Both modes: **$0.0167/min** — same price, different `pronunciationAssessmentCo
 
 | Format | MIME type | Source | Deepgram | Azure SDK v1.50 |
 |--------|-----------|--------|----------|-----------------|
-| WebM/Opus | `audio/webm` | Chrome, Edge, Firefox | ✅ | ✅ (`WEBM_OPUS = 7`) |
-| OGG/Opus | `audio/ogg` | Firefox alt | ✅ | ✅ (`OGG_OPUS = 6`) |
-| MP4/AAC | `audio/mp4` | Safari | ✅ | ❌ No AAC format tag → falls back to Deepgram |
-| MP3 | `audio/mpeg` | Legacy | ✅ | ✅ (`MP3 = 4`) |
-| WAV/PCM | `audio/wav` | Web Audio API | ✅ | ✅ (default PCM) |
+| WebM/Opus | `audio/webm` | Chrome, Edge, Firefox | ✅ | ❌ crashes, no header |
+| OGG/Opus | `audio/ogg` | Firefox alt | ✅ | ❌ crashes, no header |
+| MP4/AAC | `audio/mp4` | Safari | ✅ | ❌ No AAC format tag |
+| MP3 | `audio/mpeg` | Legacy | ✅ | ❌ crashes, no header |
+| WAV/PCM | `audio/wav` | Web Audio API | ✅ | ✅ raw PCM only |
 
-> Safari users on GOLD/PREMIUM will not receive pronunciation scores — their MP4 audio routes to Deepgram. To fix this in the future: either re-encode MP4 to OGG on the client side before uploading (using Web Audio API), or upgrade the Azure SDK once it adds an AAC format tag.
+> The `AudioFormatTag` values for WebM, OGG and MP3 exist in the SDK, but it has no code behind them.
 
 ---
 
@@ -226,15 +233,5 @@ Switching providers is a change in `src/modules/ai/providers/` — no controller
 
 ## Linux Production Deployment Note
 
-The Azure Speech SDK (`microsoft-cognitiveservices-speech-sdk`) requires **GStreamer** for compressed audio decoding (WebM/Opus, OGG/Opus) on Linux.
-
-Install GStreamer before deploying:
-```bash
-# Ubuntu/Debian
-sudo apt-get install -y libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
-
-# Alpine Linux (Docker)
-apk add gstreamer gst-plugins-base gst-plugins-good
-```
-
-**Windows development** (this project): native audio codecs are used — no extra install needed. ✅
+No system packages are needed. An earlier version of this page asked for GStreamer: that is only for
+Microsoft's native SDKs. The JavaScript SDK we use never loads it, so installing it changes nothing.

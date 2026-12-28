@@ -87,17 +87,19 @@ export function cleanChatWords(rawWords: NewVocabularyWord[], max = MAX_WORDS_PE
   const seen = new Set<string>();
   const valid: NewVocabularyWord[] = [];
 
+  // The model's JSON is unvalidated, so anything that isn't text counts as missing.
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   for (const w of rawWords) {
-    const word = w.word?.toLowerCase()?.trim();
+    const word = text(w?.word).toLowerCase();
     if (!word || word.length > 50 || !/^[a-zA-Z\s'-]+$/.test(word)) continue;
-    if (!w.definition?.trim()) continue;
+    if (!text(w.definition)) continue;
     if (seen.has(word)) continue;
     seen.add(word);
     valid.push({
       word,
-      definition: w.definition.trim(),
-      partOfSpeech: w.partOfSpeech?.trim() || undefined,
-      example: w.example?.trim() || undefined,
+      definition: text(w.definition),
+      partOfSpeech: text(w.partOfSpeech) || undefined,
+      example: text(w.example) || undefined,
     });
     if (valid.length >= max) break;
   }

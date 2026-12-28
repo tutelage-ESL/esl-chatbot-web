@@ -3,6 +3,7 @@ import helmet from "helmet";
 import cors from "cors";
 import morgan from "morgan";
 import { globalLimiter } from "./middlewares/rateLimits.ts";
+import { realIp } from "./middlewares/realIp.ts";
 import swaggerUi from "swagger-ui-express";
 
 import { env, corsOrigins, swaggerSpec, logger } from "./config/index.ts";
@@ -12,8 +13,9 @@ import v1Router from "./routes/v1/index.ts";
 
 const app = express();
 
-// Trust first proxy hop so req.ip reflects the real client IP behind Render / Cloudflare
+// One proxy in front (nginx, Docker). On Render, realIp then sets the visitor's own address.
 app.set("trust proxy", 1);
+app.use(realIp);
 
 // Security
 app.use(helmet());

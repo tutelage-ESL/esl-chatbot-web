@@ -3,6 +3,8 @@
 > Decided: 2026-04-17 (Re-researched & updated: 2026-04-18)
 > Status: **Confirmed** — Edge TTS (Dev) · Azure Neural TTS (FREE + GOLD) · OpenAI TTS-1-HD (PREMIUM)
 > Implementation: Phase 4.5+ (not needed for text-only Phase 4)
+> **Backup (2026-12-27):** if a voice fails, the next one answers: OpenAI (PREMIUM) → Azure → Deepgram Aura-2 → Edge.
+> Aura-2 uses the existing `DEEPGRAM_API_KEY`. Before this, a dead Azure key made every FREE/GOLD reply silent.
 > Future path: Gemini 3.1 Flash TTS (watch for GA — same key as LLM, top-2 quality)
 > **SDK versions:** `msedge-tts@2.x` · `microsoft-cognitiveservices-speech-sdk@1.50.x` · `openai@6.x`
 
@@ -173,6 +175,9 @@ OpenAI TTS-1-HD has 13 voices. Best for an ESL tutor:
 
 Speed is set to `0.95` (slightly slower than default 1.0) — measurably better ESL comprehension without sounding unnatural.
 
+For beginners (A1/A2) and students who asked for slower speech, every provider reads at 0.8× that pace
+(`SLOW_RATE` in `voices.ts`). Azure needs SSML for it; Deepgram accepts 0.7 to 1.5.
+
 ---
 
 ## API Setup Guide
@@ -221,7 +226,7 @@ That's it — no additional configuration. The key gives access to both the LLM 
 
 **How to verify TTS works:** Log in as a PREMIUM user and send a voice message — the response `audioBase64` field will be an MP3 encoded as base64 with a noticeably more natural voice than Azure.
 
-**If OpenAI TTS fails:** The system automatically falls back to Azure TTS for PREMIUM users (see `ai.service.ts: generateTTS`). The AI reply text is always returned — only the audio is affected. This means even if `OPENAI_API_KEY` is not set or has billing issues, PREMIUM voice sessions still work (with Azure-quality audio instead).
+**If OpenAI TTS fails:** The system automatically falls back to Azure TTS for PREMIUM users (see `src/modules/ai/tts.ts`). The AI reply text is always returned — only the audio is affected. This means even if `OPENAI_API_KEY` is not set or has billing issues, PREMIUM voice sessions still work (with Azure-quality audio instead).
 
 **No free tier.** Pay-as-you-go at $30/1M chars from the first character. Billing is tied to the same OpenAI account as GPT-5 mini — check usage at [platform.openai.com/usage](https://platform.openai.com/usage).
 
@@ -236,14 +241,14 @@ src/modules/ai/providers/
 ├── edge.tts.ts       ← dev only — msedge-tts npm, no key
 ├── azure.tts.ts      ← FREE + GOLD — Azure Neural, AZURE_SPEECH_KEY
 ├── openai.tts.ts     ← PREMIUM — TTS-1-HD, OPENAI_API_KEY
+├── deepgram.tts.ts   ← backup — Aura-2, DEEPGRAM_API_KEY
 └── gemini.tts.ts     ← future — Gemini 3.1 Flash TTS (create when GA)
 ```
 
-`ai.service.ts` provider routing (`generateTTS`):
+`tts.ts` provider order (`generateTTS`), first one that answers wins:
 ```ts
-if (dev)      → edgeTTS(text)          // msedge-tts, no key
-if (PREMIUM)  → openaiTTS(text)         // TTS-1-HD, auto-fallback to Azure
-else          → azureTTS(text)          // Neural TTS (FREE + GOLD)
+dev  → edge → azure → deepgram
+prod → openai (PREMIUM, American voice only) → azure → deepgram → edge
 ```
 
 TTS audio is returned as base64 MP3 in the `audioBase64` field of the voice message response. When Cloudflare R2 is configured, TTS audio is also uploaded to `audio/tts/{sessionId}/{messageId}.mp3` and stored as `Message.audioUrl` for persistent replay.

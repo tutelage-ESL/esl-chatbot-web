@@ -6,6 +6,7 @@ dotenv.config();
 const envSchema = z.object({
   PORT: z.coerce.number().default(8000),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  RENDER: z.string().optional(), // Render sets it to "true" by itself; see middlewares/realIp.ts
 
   DATABASE_URL: z.string(),
 
@@ -36,14 +37,14 @@ const envSchema = z.object({
   // AI Providers — optional; AI features return 503 if not set
   OPENAI_API_KEY: z.string().optional(),   // PREMIUM tier LLM (GPT-5 mini) + TTS (TTS-1-HD)
   GEMINI_API_KEY: z.string().optional(),   // Dev + FREE + GOLD tier LLM (Gemini)
-  AZURE_SPEECH_KEY: z.string().optional(), // FREE + GOLD TTS (Neural) + GOLD + PREMIUM STT + Pronunciation
+  AZURE_SPEECH_KEY: z.string().optional(), // FREE + GOLD TTS (Neural) + GOLD/PREMIUM live-call pronunciation
   // Azure wants the region id ("uaenorth"); a display name ("UAE North") made every Azure
   // speech call fail with "Unable to contact server", so normalize whatever is stored.
   AZURE_SPEECH_REGION: z
     .string()
     .optional()
     .transform((v) => v?.toLowerCase().replace(/[^a-z0-9]/g, "") || undefined),
-  DEEPGRAM_API_KEY: z.string().optional(), // Dev + FREE STT (Nova-3, $200 signup credit)
+  DEEPGRAM_API_KEY: z.string().optional(), // STT for recorded voice messages on every plan (Nova-3, $200 signup credit)
 
   // Cloudflare R2 — optional; audio/avatar uploads fall back to local disk in dev or throw in prod
   // All five vars must be set together for R2 to activate.

@@ -2,34 +2,14 @@ import * as sdk from "microsoft-cognitiveservices-speech-sdk";
 import { env } from "../../../config/env.ts";
 import type { STTResult, PronunciationIssue } from "../ai.types.ts";
 
-// GOLD + PREMIUM production STT — Azure Speech + Pronunciation Assessment
-// Only commercial provider with phoneme-level pronunciation scoring (no extra API charge)
+// Speech-to-text + pronunciation scores for GOLD/PREMIUM live calls.
 // GOLD: basic assessment (accuracy + fluency + completeness)
 // PREMIUM: full assessment (+ prosody score)
-// Supported audio formats: audio/webm (Chrome), audio/ogg (Firefox)
-// ⚠️ audio/mp4 (Safari) is NOT supported by this Azure SDK version — route to Deepgram instead
-// ⚠️ Linux deployment requires GStreamer for compressed audio decoding
-
-function getAudioFormat(mimeType: string): sdk.AudioStreamFormat {
-  const base = (mimeType.split(";")[0] ?? mimeType).trim();
-  switch (base) {
-    case "audio/pcm": // raw 16 kHz 16-bit mono, as the Voice Lab live call records it
-      return sdk.AudioStreamFormat.getWaveFormatPCM(16000, 16, 1);
-    case "audio/webm":
-      return sdk.AudioStreamFormat.getWaveFormat(16000, 16, 1, sdk.AudioFormatTag.WEBM_OPUS);
-    case "audio/ogg":
-      return sdk.AudioStreamFormat.getWaveFormat(16000, 16, 1, sdk.AudioFormatTag.OGG_OPUS);
-    case "audio/mpeg":
-      return sdk.AudioStreamFormat.getWaveFormat(16000, 16, 1, sdk.AudioFormatTag.MP3);
-    default:
-      // Fallback: try WebM/Opus (most common browser recording format)
-      return sdk.AudioStreamFormat.getWaveFormat(16000, 16, 1, sdk.AudioFormatTag.WEBM_OPUS);
-  }
-}
+// ⚠️ Raw 16 kHz 16-bit mono PCM only. The JavaScript SDK builds no header for WebM, OGG or MP3
+// and crashes with "this.binaryBody.byteLength", so decode anything else to PCM first.
 
 export async function azureSTT(
-  audioBuffer: Buffer,
-  mimeType: string,
+  pcm: Buffer,
   plan: "GOLD" | "PREMIUM",
   // en-GB for a student learning British English, so their pronunciation is scored against it.
   language: "en-US" | "en-GB" = "en-US",
@@ -44,10 +24,10 @@ export async function azureSTT(
   );
   speechConfig.speechRecognitionLanguage = language;
 
-  const pushStream = sdk.AudioInputStream.createPushStream(getAudioFormat(mimeType));
+  const pushStream = sdk.AudioInputStream.createPushStream(sdk.AudioStreamFormat.getWaveFormatPCM(16000, 16, 1));
   // Copy Buffer into a clean ArrayBuffer (Azure SDK write() requires ArrayBuffer, not Buffer)
-  const arrayBuffer = new ArrayBuffer(audioBuffer.length);
-  new Uint8Array(arrayBuffer).set(audioBuffer);
+  const arrayBuffer = new ArrayBuffer(pcm.length);
+  new Uint8Array(arrayBuffer).set(pcm);
   pushStream.write(arrayBuffer);
   pushStream.close();
 
