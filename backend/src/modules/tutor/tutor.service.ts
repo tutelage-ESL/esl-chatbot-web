@@ -32,6 +32,8 @@ export interface TutorDashboardData {
     inactiveCount: number;
     /** Goals this tutor gave that need a decision: the target is reached, or the date has passed */
     goals: { goalId: string; userId: string; classId: string; studentName: string; description: string; progress: number; reached: boolean }[];
+    /** All of them, as `goals` only has the first few */
+    goalsCount: number;
   };
   classes: TutorClassHealth[];
   skills: { grammar: number; vocabulary: number; fluency: number; speaking: number; practisingStudents: number };
@@ -40,7 +42,7 @@ export interface TutorDashboardData {
 
 const EMPTY: TutorDashboardData = {
   totals: { classes: 0, students: 0, activeThisWeek: 0, toReview: 0, missing: 0 },
-  needsYou: { toReview: [], dueSoon: [], inactive: [], inactiveCount: 0, goals: [] },
+  needsYou: { toReview: [], dueSoon: [], inactive: [], inactiveCount: 0, goals: [], goalsCount: 0 },
   classes: [],
   skills: { grammar: 0, vocabulary: 0, fluency: 0, speaking: 0, practisingStudents: 0 },
   commonMistakes: [],
@@ -55,14 +57,14 @@ export async function getTutorDashboardStats(tutorId: string): Promise<TutorDash
     select: { class: { select: { id: true, className: true } } },
   });
   const [stats, goals] = await Promise.all([statsForClasses(memberships.map((m) => m.class)), goalsToCheck(tutorId)]);
-  return { ...stats, needsYou: { ...stats.needsYou, goals } };
+  return { ...stats, needsYou: { ...stats.needsYou, ...goals } };
 }
 
 /** A given goal comes back to its teacher once it's reached or its date has passed; they mark it done. */
-async function goalsToCheck(tutorId: string): Promise<TutorDashboardData["needsYou"]["goals"]> {
+async function goalsToCheck(tutorId: string): Promise<Pick<TutorDashboardData["needsYou"], "goals" | "goalsCount">> {
   const inMyClass = { role: "STUDENT" as const, class: { archived: false, users: { some: { userId: tutorId, role: "TUTOR" as const } } } };
   const given = await prisma.goal.findMany({
-    where: { assignedByTutorId: tutorId, status: "ACTIVE", user: { classUsers: { some: inMyClass } } },
+    where: { assignedByTutorId: tutorId, status: "ACTIVE", user: { isInternal: false, classUsers: { some: inMyClass } } },
     select: {
       id: true, userId: true, type: true, status: true, description: true, target: true, progress: true, startDate: true, targetDate: true,
       user: { select: { displayName: true, classUsers: { where: inMyClass, select: { classId: true }, take: 1 } } },
@@ -70,14 +72,19 @@ async function goalsToCheck(tutorId: string): Promise<TutorDashboardData["needsY
   });
   // The date is stored as a day, so a goal is late only once that whole day is over
   const late = (g: { targetDate: Date | null }) => !!g.targetDate && g.targetDate.getTime() + DAY < Date.now();
-  return (await withProgress(given))
-    .filter((g) => g.progress >= 100 || late(g))
-    .sort((a, b) => b.progress - a.progress)
-    .slice(0, 6)
-    .map((g) => ({
+  const reached = (g: { progress: number }) => g.progress >= 100;
+  const dueAt = (g: { targetDate: Date | null }) => g.targetDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  // Students who fell short come first (the longest overdue on top), so finished goals never push them off the list
+  const toCheck = (await withProgress(given))
+    .filter((g) => reached(g) || late(g))
+    .sort((a, b) => Number(reached(a)) - Number(reached(b)) || dueAt(a) - dueAt(b));
+  return {
+    goals: toCheck.slice(0, 6).map((g) => ({
       goalId: g.id, userId: g.userId, classId: g.user.classUsers[0]!.classId, studentName: g.user.displayName,
-      description: g.description, progress: g.progress, reached: g.progress >= 100,
-    }));
+      description: g.description, progress: g.progress, reached: reached(g),
+    })),
+    goalsCount: toCheck.length,
+  };
 }
 
 /** The tutor dashboard's numbers for any set of classes (a tutor's own, or every class for the admin dashboard). */
@@ -176,7 +183,7 @@ export async function statsForClasses(classes: { id: string; className: string }
       toReview: toReview.length,
       missing: classHealth.reduce((n, c) => n + c.missing, 0),
     },
-    needsYou: { toReview: toReview.slice(0, 6), dueSoon: dueSoon.slice(0, 5), inactive: inactiveAll.slice(0, 6), inactiveCount: inactiveAll.length, goals: [] },
+    needsYou: { toReview: toReview.slice(0, 6), dueSoon: dueSoon.slice(0, 5), inactive: inactiveAll.slice(0, 6), inactiveCount: inactiveAll.length, goals: [], goalsCount: 0 },
     classes: classHealth,
     skills: {
       grammar: round1(mean(practising.map((m) => m.grammarSkill))),

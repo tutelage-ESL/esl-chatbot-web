@@ -267,7 +267,7 @@ export async function sendVoiceMessage(
     });
 
     await saveLearnerMemory(userId, aiResult.memory);
-    const newWords = await saveChatWords(userId, sessionId, aiResult.evaluation.newWords);
+    const newWords = await saveChatWords(userId, sessionId, userMsgId, aiResult.evaluation.newWords);
     // Study time, streak, today's progress and skills (incl. speaking) follow every message.
     recordPracticeInBackground(userId, sessionId, wordCount);
     const audioBase64 = ttsBuffer.length > 0 ? ttsBuffer.toString("base64") : null;

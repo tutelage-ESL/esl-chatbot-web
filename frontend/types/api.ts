@@ -7770,7 +7770,7 @@ export interface paths {
                                         lastPracticeAt?: string | null;
                                     }[];
                                     inactiveCount?: number;
-                                    /** @description Goals this tutor gave whose target is reached or whose date has passed */
+                                    /** @description Goals this tutor gave that are past their date (first) or reached; at most 6 */
                                     goals?: {
                                         /** Format: uuid */
                                         goalId?: string;
@@ -7783,6 +7783,8 @@ export interface paths {
                                         progress?: number;
                                         reached?: boolean;
                                     }[];
+                                    /** @description How many goals there are to check, including the ones past the first 6 */
+                                    goalsCount?: number;
                                 };
                                 classes?: {
                                     /** Format: uuid */

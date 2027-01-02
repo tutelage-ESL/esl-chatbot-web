@@ -68,7 +68,7 @@ describe("GET /api/v1/tutor/dashboard", () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({
       totals: { classes: 0, students: 0, activeThisWeek: 0, toReview: 0, missing: 0 },
-      needsYou: { toReview: [], dueSoon: [], inactive: [], inactiveCount: 0, goals: [] },
+      needsYou: { toReview: [], dueSoon: [], inactive: [], inactiveCount: 0, goals: [], goalsCount: 0 },
       classes: [],
       commonMistakes: [],
     });
@@ -96,8 +96,29 @@ describe("GET /api/v1/tutor/dashboard", () => {
 
     const { goals } = (await get(tutor.token)).body.data.needsYou;
     expect(goals.map((g: { description: string; reached: boolean; progress: number }) => [g.description, g.reached, g.progress]))
-      .toEqual([["reached", true, 100], ["late", false, 20]]);
+      .toEqual([["late", false, 20], ["reached", true, 100]]);
     expect(goals[0]).toMatchObject({ userId: s.id, classId: cls.id });
+  });
+
+  it("finished goals never push overdue ones off the list, and the count says how many there are", async () => {
+    const tutor = await createTutor();
+    const cls = await makeClass(tutor.id);
+    const s = await createStudent();
+    await addStudent(cls.id, s.id);
+    await prisma.conversationSession.create({ data: { userId: s.id, messageCount: 1 } });
+    const goal = (description: string, target: number, daysLate: number) => ({
+      userId: s.id, assignedByTutorId: tutor.id, type: "CONVERSATION" as const, description, target,
+      startDate: new Date(Date.now() - 20 * DAY), targetDate: new Date(Date.now() - daysLate * DAY),
+    });
+    await prisma.goal.createMany({
+      data: [...Array.from({ length: 6 }, (_, i) => goal(`reached ${i}`, 1, 9)), goal("late", 50, 3), goal("later still", 50, 5)],
+    });
+
+    const { goals, goalsCount } = (await get(tutor.token)).body.data.needsYou;
+    expect(goals).toHaveLength(6);
+    expect(goals.slice(0, 3).map((g: { description: string; reached: boolean }) => [g.description, g.reached]))
+      .toEqual([["later still", false], ["late", false], [expect.stringMatching(/^reached/), true]]);
+    expect(goalsCount).toBe(8);
   });
 
   it("archived classes are left out; a student in two classes counts once; internal accounts never", async () => {
@@ -111,7 +132,11 @@ describe("GET /api/v1/tutor/dashboard", () => {
     await addStudent(b.id, s.id);
     await addStudent(a.id, stealth.id);
     await addStudent(old.id, (await createStudent()).id);
+    await prisma.goal.create({
+      data: { userId: stealth.id, assignedByTutorId: tutor.id, type: "GRAMMAR", target: 1, description: "hidden", targetDate: new Date(Date.now() - 3 * DAY) },
+    });
     const d = (await get(tutor.token)).body.data;
+    expect(d.needsYou).toMatchObject({ goals: [], goalsCount: 0 });
     expect(d.totals).toMatchObject({ classes: 2, students: 1 });
     expect(d.classes.map((c: { id: string }) => c.id).sort()).toEqual([a.id, b.id].sort());
   });

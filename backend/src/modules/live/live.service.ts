@@ -217,7 +217,7 @@ export async function saveLiveTurn(
   });
 
   await saveLearnerMemory(userId, scored?.memory);
-  await saveChatWords(userId, sessionId, ev?.newWords);
+  await saveChatWords(userId, sessionId, userMsgId, ev?.newWords);
   recordPracticeInBackground(userId, sessionId, wordCount);
 
   return {

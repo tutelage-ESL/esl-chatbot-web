@@ -88,7 +88,7 @@ router.use(authenticate, authorize("TUTOR", "ADMIN"));
  *                         inactiveCount: { type: integer }
  *                         goals:
  *                           type: array
- *                           description: Goals this tutor gave whose target is reached or whose date has passed
+ *                           description: Goals this tutor gave that are past their date (first) or reached; at most 6
  *                           items:
  *                             type: object
  *                             properties:
@@ -99,6 +99,7 @@ router.use(authenticate, authorize("TUTOR", "ADMIN"));
  *                               description: { type: string }
  *                               progress: { type: integer }
  *                               reached: { type: boolean }
+ *                         goalsCount: { type: integer, description: "How many goals there are to check, including the ones past the first 6" }
  *                     classes:
  *                       type: array
  *                       items:
