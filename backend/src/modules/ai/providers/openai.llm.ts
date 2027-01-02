@@ -3,9 +3,10 @@ import { env } from "../../../config/env.ts";
 import { buildSystemPrompt } from "./prompt.ts";
 import type { AIResponse, ConversationMessage, LearnerContext, ReplyOptions } from "../ai.types.ts";
 
-// PREMIUM tier only — GPT-5 mini
-// To upgrade to full GPT-5: change model string here (same OPENAI_API_KEY)
-const PREMIUM_MODEL = "gpt-5-mini";
+// PREMIUM first, the last backup on FREE and GOLD. OpenAI shut gpt-5-mini down on 2026-12-11 and
+// names this as its successor ($1 in / $5 out per 1M tokens). Before changing it, check which
+// `reasoning_effort` values the new model accepts: a wrong one fails every call.
+const PREMIUM_MODEL = "gpt-6.1-terra";
 
 export async function callOpenAILLM(
   userMessage: string,
@@ -29,20 +30,20 @@ export async function callOpenAILLM(
   ];
 
   // TODO: add prompt caching for system message (75–90% token discount on repeated calls)
-  // gpt-5-mini is a REASONING model, so the classic chat params don't apply:
-  //   • `temperature`/`top_p` are rejected (400) — omit them entirely.
+  // This is a REASONING model, so the classic chat params don't all apply:
+  //   • `temperature`/`top_p` — omit them, most reasoning models reject them (400).
   //   • use `max_completion_tokens`, NOT `max_tokens` (400 otherwise).
   //   • reasoning tokens are spent from that budget BEFORE any visible output, so
   //     the cap must be generous or the JSON reply comes back empty/truncated.
-  //   • `reasoning_effort: "minimal"` — this is a latency-sensitive chat turn, and
-  //     scoring a sentence against a fixed rubric needs no deliberation. "minimal"
-  //     spends near-zero reasoning tokens, so the reply starts sooner and costs
-  //     less than "low". Raise it only if reply quality visibly regresses.
+  //   • `reasoning_effort: "none"` — this is a latency-sensitive chat turn, and
+  //     scoring a sentence against a fixed rubric needs no deliberation, so the reply
+  //     starts sooner and costs less than "low" (this model has no "minimal").
+  //     Raise it only if reply quality visibly regresses.
   const completion = await client.chat.completions.create({
     model: PREMIUM_MODEL,
     messages,
     response_format: { type: "json_object" },
-    reasoning_effort: "minimal",
+    reasoning_effort: "none",
     max_completion_tokens: 4000,
   });
 

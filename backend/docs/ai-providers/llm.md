@@ -1,5 +1,7 @@
 # LLM Provider — Decision & Reference
 
+> ⚠️ **Out of date (2027-01-02).** OpenAI shut `gpt-5-mini` down on 2026-12-11; PREMIUM now uses `gpt-6.1-terra` ($1 in / $5 out per 1M tokens). `gemini-flash-latest` doubled to $1.50 / $7.50 on 2027-01-01. The model list and prices below are kept as the record of the April 2026 decision.
+
 > Decided: 2026-04-17  
 > Status: **Confirmed** — Gemini 2.5 Flash-Lite (FREE) · Gemini 2.5 Flash (GOLD) · GPT-5 mini (PREMIUM) · `gemini-flash-latest` alias (Dev → resolves to gemini-3-flash-preview)
 

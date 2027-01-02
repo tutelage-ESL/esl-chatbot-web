@@ -32,9 +32,6 @@ export const SLOW_RATE = 0.8;
 export const speaksSlowly = (level: string | null | undefined, easy: boolean | undefined) =>
   easy === true || (level != null && BEGINNER_LEVELS.has(level));
 
-// OpenAI TTS (Premium chat) has no British voices: British always uses the Microsoft voice.
-export const OPENAI_VOICE: Record<VoiceGender, "nova" | "onyx"> = { FEMALE: "nova", MALE: "onyx" };
-
 // Deepgram Aura-2: the backup when the voices above are unavailable.
 export const DEEPGRAM_VOICE: Record<TutorAccent, Record<VoiceGender, string>> = {
   US: { FEMALE: "aura-2-thalia-en", MALE: "aura-2-apollo-en" },

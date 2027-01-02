@@ -149,7 +149,7 @@ export async function sendVoiceMessage(
     // ── 5. TTS — synthesize AI reply ─────────────────────────────────────────
     // Empty when every voice provider failed: the learner still gets the text reply.
     const slow = speaksSlowly(learnerProfile?.currentLevel, aiResult.easy);
-    const ttsBuffer = await generateTTS(aiResult.reply, plan, tutorVoiceOf(learnerProfile), slow);
+    const ttsBuffer = await generateTTS(aiResult.reply, tutorVoiceOf(learnerProfile), slow);
 
     // ── 5b. Upload TTS audio to R2 ───────────────────────────────────────────
     let ttsUrl: string | null = null;

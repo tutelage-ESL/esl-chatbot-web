@@ -91,7 +91,7 @@ AI chatbot access is gated by `subscription.status === 'ACTIVE'`. **Verification
 |---|---|---|---|---|---|
 | FREE | 3 | 20 + 10 | 20 | whole chat | Gemini Flash Lite (`gemini-flash-lite-latest` alias) |
 | GOLD | 15 | 100 + 10 | — | whole chat | Gemini Flash (`gemini-flash-latest` alias) |
-| PREMIUM | 50 | 150 + 10 | — | whole chat | GPT-5 mini (OpenAI, auto-falls back to Gemini) |
+| PREMIUM | 50 | 150 + 10 | — | whole chat | GPT-6.1 Terra (OpenAI, auto-falls back to Gemini) |
 
 Dev environment always uses Lite (`gemini-flash-lite-latest`) regardless of plan: Flash on the free key hangs or is overloaded nearly every time. In production a Flash call that takes over 12 s (8 s on voice) drops to Lite before OpenAI. Plan limits are enforced in `src/modules/sessions/sessions.service.ts` and `src/modules/messages/messages.service.ts`. Frontend reads them from [frontend/app/common/data/plan-limits.ts](frontend/app/common/data/plan-limits.ts) — keep these two in sync manually when tier limits change.
 

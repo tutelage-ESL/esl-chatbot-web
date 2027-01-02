@@ -35,7 +35,7 @@ const envSchema = z.object({
   FIB_WEBHOOK_URL: z.string().url().optional(),
 
   // AI Providers — optional; AI features return 503 if not set
-  OPENAI_API_KEY: z.string().optional(),   // PREMIUM tier LLM (GPT-5 mini) + TTS (TTS-1-HD)
+  OPENAI_API_KEY: z.string().optional(),   // PREMIUM tier LLM (GPT-6.1 Terra), backup for the other plans
   GEMINI_API_KEY: z.string().optional(),   // Dev + FREE + GOLD tier LLM (Gemini)
   AZURE_SPEECH_KEY: z.string().optional(), // FREE + GOLD TTS (Neural) + GOLD/PREMIUM live-call pronunciation
   // Azure wants the region id ("uaenorth"); a display name ("UAE North") made every Azure

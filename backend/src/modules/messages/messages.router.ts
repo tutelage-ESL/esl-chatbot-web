@@ -178,10 +178,9 @@ router.post("/:sessionId/messages", authenticate, authorize("STUDENT"), sendMess
  *       **STT:** Deepgram Nova-3 on every plan (`DEEPGRAM_API_KEY`). `pronunciation` is `null` here:
  *       pronunciation scores come from Voice Lab live calls (GOLD + PREMIUM) only.
  *
- *       **TTS routing by plan:**
+ *       **TTS routing:**
  *       - Dev → Edge TTS (no key)
- *       - FREE + GOLD → Azure Neural TTS (`AZURE_SPEECH_KEY`)
- *       - PREMIUM → OpenAI TTS-1-HD (`OPENAI_API_KEY`)
+ *       - Production, every plan → Azure Neural TTS (`AZURE_SPEECH_KEY`), then Deepgram Aura-2
  *
  *       **Accepted audio formats:**
  *       - `audio/webm` — Chrome, Edge, Firefox (default MediaRecorder output)

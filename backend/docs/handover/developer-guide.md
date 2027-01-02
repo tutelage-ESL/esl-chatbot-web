@@ -155,8 +155,8 @@ Routing lives in `src/modules/ai/` and the provider files; model strings are one
 constants. Summary (full detail in [`../ai-providers/`](../ai-providers/)):
 
 - **LLM**: dev → Gemini Flash; FREE → Gemini 2.5 Flash-Lite; GOLD → Gemini 2.5 Flash;
-  PREMIUM → GPT-5 mini (OpenAI, auto-falls back to Gemini). No key → heuristic stub.
-- **TTS**: dev → Edge TTS (free); FREE+GOLD → Azure Neural; PREMIUM → OpenAI TTS-1-HD.
+  PREMIUM → GPT-6.1 Terra (OpenAI, auto-falls back to Gemini). No key → heuristic stub.
+- **TTS**: dev → Edge TTS (free); production → Azure Neural, then Deepgram Aura-2.
 - **STT**: recorded messages → Deepgram Nova-3 on every plan; GOLD+PREMIUM live calls → Azure pronunciation scoring (PCM only).
 - **Storage**: Cloudflare R2 for audio/avatars; falls back to local disk in dev.
 
