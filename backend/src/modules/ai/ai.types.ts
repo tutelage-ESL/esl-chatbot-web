@@ -50,7 +50,7 @@ export interface ConversationMessage {
 /** spoken = the student spoke (voice message or call): short reply read aloud, quick model settings. */
 export interface ReplyOptions {
   spoken?: boolean;
-  /** Calls: what the tutor really said (the reply written here is thrown away), for picking new words. */
+  /** Calls: what the tutor really said (the reply written here is thrown away), for picking new words. Scored by the cheapest model. */
   tutorReply?: string;
 }
 

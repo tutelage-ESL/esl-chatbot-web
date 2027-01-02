@@ -86,7 +86,7 @@ mock.module("../modules/ai/ai.service.ts", () => ({
     },
     };
   },
-  generateTTS: async (_text: string, _plan: string, _voice: unknown, slow: boolean) => {
+  generateTTS: async (_text: string, _voice: unknown, slow: boolean) => {
     (globalThis as Record<string, unknown>).__ttsSlow = slow;
     return Buffer.alloc(0);
   },

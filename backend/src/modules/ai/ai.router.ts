@@ -68,7 +68,7 @@ if (env.NODE_ENV !== "production") {
             ? "gemini-flash-lite-latest"
             : resolvedPlan === "GOLD"
               ? "gemini-flash-latest"
-              : "gpt-5-mini",
+              : "gpt-6.1-terra",
       };
 
       res.json({

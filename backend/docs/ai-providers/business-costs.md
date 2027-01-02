@@ -1,5 +1,7 @@
 # AI Costs & Business Model — ESL Chatbot
 
+> ⚠️ **Out of date (2027-01-02).** The prices, models and prompt sizes below are from April 2026 and there is no Voice Lab in them, which is now the biggest cost. Do not use these margins.
+
 > Last updated: 2026-04-17  
 > Purpose: Business-facing summary — what we pay, what we earn, margin per tier
 

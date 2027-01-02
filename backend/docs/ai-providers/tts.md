@@ -1,5 +1,7 @@
 # TTS Provider — Decision & Reference
 
+> ⚠️ **Out of date (2027-01-02).** OpenAI shuts all its speech models down on 2027-01-06, so PREMIUM now uses Azure like the other plans, with Deepgram and Edge as backups. The OpenAI parts below are kept as a record.
+
 > Decided: 2026-04-17 (Re-researched & updated: 2026-04-18)
 > Status: **Confirmed** — Edge TTS (Dev) · Azure Neural TTS (FREE + GOLD) · OpenAI TTS-1-HD (PREMIUM)
 > Implementation: Phase 4.5+ (not needed for text-only Phase 4)

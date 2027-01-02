@@ -1,4 +1,5 @@
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, spyOn } from "bun:test";
+import { env } from "../../../config/env.ts";
 import { app, request, prisma, createTestUser, deleteTestUsers } from "../../../test/helpers.ts";
 
 const userIds: string[] = [];
@@ -8,6 +9,30 @@ afterAll(async () => {
   delete (globalThis as Record<string, unknown>).__aiEasy;
   await deleteTestUsers(userIds);
   await prisma.$disconnect();
+});
+
+describe("POST /api/v1/live/calls", () => {
+  // Google charges for the whole remembered call again on every turn, so the memory must stay small.
+  it("limits how much of the call the live model remembers", async () => {
+    const user = await createTestUser({ plan: "GOLD", status: "ACTIVE" });
+    userIds.push(user.id);
+    const key = env.GEMINI_API_KEY;
+    env.GEMINI_API_KEY = "k";
+    let sent = "";
+    const http = spyOn(globalThis, "fetch").mockImplementation((async (input: string | URL | Request, init?: RequestInit) => {
+      sent = await new Request(input as string, init).text();
+      return Response.json({ name: "auth_tokens/test" });
+    }) as unknown as typeof fetch);
+    try {
+      const res = await request(app).post("/api/v1/live/calls").set("Authorization", `Bearer ${user.token}`);
+      expect(res.body.data).toMatchObject({ token: "auth_tokens/test" });
+      expect(JSON.parse(sent).bidiGenerateContentSetup.contextWindowCompression)
+        .toEqual({ triggerTokens: "8000", slidingWindow: { targetTokens: "4000" } });
+    } finally {
+      http.mockRestore();
+      env.GEMINI_API_KEY = key;
+    }
+  });
 });
 
 describe("POST /api/v1/live/calls/:sessionId/turns", () => {

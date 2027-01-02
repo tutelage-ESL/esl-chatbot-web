@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { liveSpeechConfig, microsoftVoice, OPENAI_VOICE, speaksSlowly, speechLanguage, tutorVoiceOf } from "../voices.ts";
+import { liveSpeechConfig, microsoftVoice, speaksSlowly, speechLanguage, tutorVoiceOf } from "../voices.ts";
 import { buildLiveInstruction, buildSystemPrompt } from "../providers/prompt.ts";
 
 const learner = (tutorAccent: string | null) => ({
@@ -16,7 +16,6 @@ describe("tutor voice", () => {
     expect(microsoftVoice({ accent: "US", gender: "MALE" })).toBe("en-US-GuyNeural");
     expect(microsoftVoice({ accent: "GB", gender: "FEMALE" })).toBe("en-GB-SoniaNeural");
     expect(microsoftVoice({ accent: "GB", gender: "MALE" })).toBe("en-GB-RyanNeural");
-    expect(OPENAI_VOICE.MALE).toBe("onyx");
     expect(speechLanguage("GB")).toBe("en-GB");
   });
 

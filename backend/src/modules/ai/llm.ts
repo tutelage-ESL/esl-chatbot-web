@@ -10,7 +10,9 @@ import { callOpenAILLM } from "./providers/openai.llm.ts";
 //   Development → Gemini Flash-Lite only (Flash on the free key hangs nearly every time, measured 2026-11-19)
 //   FREE        → Flash-Lite → OpenAI
 //   GOLD        → Flash → Flash-Lite → OpenAI
-//   PREMIUM     → OpenAI (GPT-5 mini) → Flash → Flash-Lite
+//   PREMIUM     → OpenAI (GPT-6.1 Terra) → Flash → Flash-Lite
+//   Call turns  → Flash-Lite first on every plan: the tutor already spoke, only the scores are used,
+//                 and Flash costs 5 times as much for them
 // Flash-Lite has its own quota on Google's side, so it can answer when Flash is used up or overloaded.
 // OpenAI also covers Google refusing the server's location ("User location is not supported").
 export async function generateReply(
@@ -35,7 +37,9 @@ export async function generateReply(
       ? [{ provider: "openai", run: () => callOpenAILLM(userMessage, history, learner, opts) }]
       : [];
 
-  const attempts = plan === "PREMIUM" ? [...openai, ...gemini] : [...gemini, ...openai];
+  const scoresOnly = opts.tutorReply !== undefined;
+  const attempts =
+    scoresOnly ? [...gemini.toReversed(), ...openai] : plan === "PREMIUM" ? [...openai, ...gemini] : [...gemini, ...openai];
   if (attempts.length === 0) return heuristicResponse(userMessage);
 
   const reply = await firstWorking("AI", attempts);

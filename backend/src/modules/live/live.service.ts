@@ -42,6 +42,12 @@ const LIVE_MODEL: Record<Plan, string> = {
 const CALL_MAX_MS = 30 * 60_000;
 const CONNECT_WITHIN_MS = 60_000;
 
+// Google charges for everything the live model still remembers again on every turn (a minute of call
+// is about 2,100 tokens), so a long memory makes long calls very expensive: $6 for 30 minutes without
+// a limit, about $1.25 with this one (estimated 2027-01). At 8,000 tokens the oldest part is dropped
+// down to 4,000, so the tutor remembers the last 2 to 4 minutes. Its instructions always stay.
+const CALL_MEMORY = { triggerTokens: "8000", slidingWindow: { targetTokens: "4000" } };
+
 const PER_SESSION: Record<Plan, number> = {
   FREE: FREE_MAX_MESSAGES_PER_SESSION,
   GOLD: GOLD_MAX_MESSAGES_PER_SESSION,
@@ -87,8 +93,8 @@ export async function startLiveCall(userId: string): Promise<LiveCallStart> {
           systemInstruction: buildLiveInstruction(withMemory(learner, memory), memory.name),
           inputAudioTranscription: {},
           outputAudioTranscription: {},
-          // Calls past the 15-minute audio context limit keep going on a sliding window.
-          contextWindowCompression: { slidingWindow: {} },
+          // Also lets a call go on past the 15-minute audio limit.
+          contextWindowCompression: CALL_MEMORY,
           // Beginners pause mid-sentence: wait a little longer before the tutor answers.
           realtimeInputConfig: {
             automaticActivityDetection: { endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW, silenceDurationMs: 900 },

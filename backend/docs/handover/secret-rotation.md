@@ -24,8 +24,8 @@ values (e.g. the Google client ID).
 | **Resend (email)** | `RESEND_API_KEY`, `EMAIL_FROM` | Move off `onboarding@resend.dev` to the owner's **verified sending domain**. |
 | **Cloudflare R2** | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL` | All five required together for R2 to activate; otherwise local-disk fallback. |
 | **Gemini** | `GEMINI_API_KEY` | Dev + FREE + GOLD LLM. |
-| **OpenAI** | `OPENAI_API_KEY` | PREMIUM LLM + TTS-1-HD. |
-| **Azure Speech** | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | FREE/GOLD TTS + GOLD/PREMIUM STT & pronunciation. |
+| **OpenAI** | `OPENAI_API_KEY` | PREMIUM LLM, backup LLM for FREE + GOLD. |
+| **Azure Speech** | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | TTS on every plan + GOLD/PREMIUM call pronunciation. |
 | **Deepgram** | `DEEPGRAM_API_KEY` | Dev + FREE STT. |
 | **Upstash Redis** | `REDIS_URL` | Cache (degrades gracefully to DB if down). |
 | **FIB** | `FIB_CLIENT_ID`, `FIB_CLIENT_SECRET`, `FIB_ENV=prod`, `FIB_WEBHOOK_URL` | Live creds are issued by FIB after submission (task 6). |
