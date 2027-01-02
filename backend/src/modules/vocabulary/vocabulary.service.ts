@@ -107,19 +107,34 @@ export function cleanChatWords(rawWords: NewVocabularyWord[], max = MAX_WORDS_PE
   return valid;
 }
 
+/** The words this chat's other messages already gave. */
+async function wordsGivenBefore(sessionId: string, messageId: string): Promise<Set<string>> {
+  const earlier = await prisma.messageEvaluation.findMany({
+    where: { message: { sessionId }, messageId: { not: messageId } },
+    select: { newWords: true },
+  });
+  const picks = earlier.flatMap((e) => cleanChatWords((e.newWords ?? []) as unknown as NewVocabularyWord[], MAX_WORDS_PER_MESSAGE));
+  return new Set(picks.map((w) => w.word));
+}
+
 /**
  * Adds one message's words to the learner's flashcards, at most 20 per conversation, and
- * returns the words that were really new. Words they already have keep their review state.
+ * returns the words that were really new. Words they already have keep their review state,
+ * and a word they deleted doesn't come back in the same chat.
  * Never throws: the message itself is already saved.
  */
 export async function saveChatWords(
   userId: string,
   sessionId: string,
+  messageId: string,
   rawWords: NewVocabularyWord[] | undefined,
 ): Promise<string[]> {
-  const words = cleanChatWords(rawWords ?? [], MAX_WORDS_PER_MESSAGE);
-  if (!words.length) return [];
+  const picks = cleanChatWords(rawWords ?? [], MAX_WORDS_PER_MESSAGE);
+  if (!picks.length) return [];
   try {
+    const before = await wordsGivenBefore(sessionId, messageId);
+    const words = picks.filter((w) => !before.has(w.word));
+    if (!words.length) return [];
     const session = await prisma.conversationSession.findUniqueOrThrow({ where: { id: sessionId }, select: { startedAt: true } });
     const already = await prisma.vocabulary.count({
       where: { userId, source: "SESSION", createdAt: { gte: session.startedAt } },

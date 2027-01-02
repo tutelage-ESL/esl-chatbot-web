@@ -212,7 +212,7 @@ export async function sendMessage(
   });
 
   await saveLearnerMemory(userId, aiResult.memory);
-  const newWords = await saveChatWords(userId, sessionId, aiResult.evaluation.newWords);
+  const newWords = await saveChatWords(userId, sessionId, result.userMessage.id, aiResult.evaluation.newWords);
   // Study time, streak, today's progress and skill scores follow every message, not "End session".
   recordPracticeInBackground(userId, sessionId, wordCount);
   return { ...result, newWords };

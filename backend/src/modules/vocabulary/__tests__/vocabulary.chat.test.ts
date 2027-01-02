@@ -46,6 +46,35 @@ describe("words from a chat become flashcards at once", () => {
   });
 });
 
+describe("a word the student deleted", () => {
+  const removeAll = async () => {
+    for (const c of await flashcards()) await request(app).delete(`/api/v1/vocabulary/${c.id}`).set(auth()).expect(200);
+  };
+
+  it.each([
+    ["typed message", (chat: string) => say(chat)],
+    ["voice message", (chat: string) => sendVoiceMessage(user.id, chat, Buffer.from("audio"), "audio/webm", 3)],
+    ["Voice Lab call", (chat: string) => saveLiveTurn(user.id, chat, "I like the garden", "Nice!")],
+  ])("doesn't come back in the same chat: %s", async (_name, send) => {
+    const chat = await newChat();
+    aiFinds("garden");
+    await send(chat);
+    await removeAll();
+
+    aiFinds("Garden", "breeze");
+    await send(chat);
+    expect((await flashcards()).map((c) => c.word)).toEqual(["breeze"]);
+  });
+
+  it("can be picked again in another chat", async () => {
+    aiFinds("garden");
+    await say(await newChat());
+    await removeAll();
+    await say(await newChat());
+    expect((await flashcards()).map((c) => c.word)).toEqual(["garden"]);
+  });
+});
+
 describe("cleanChatWords", () => {
   it("drops repeats and anything that isn't an English word with a definition", () => {
     const raw = [word("Take off"), word("take off "), word("باخ"), { word: "sky" }, { word: 7, definition: "x" }, null, word("sky")];
